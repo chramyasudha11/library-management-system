@@ -254,6 +254,27 @@ def _unauthorized_response():
     )
 
 
+def _forbidden_response():
+    """Return a JSON or HTML 403 Forbidden response matching the request type."""
+    if request.path.startswith("/api/"):
+        return _json_error(403, "Forbidden", "Insufficient permissions to access this resource.")
+    best = request.accept_mimetypes.best_match(["application/json", "text/html"])
+    if (
+        best == "application/json"
+        and request.accept_mimetypes[best] > request.accept_mimetypes["text/html"]
+    ):
+        return _json_error(403, "Forbidden", "Insufficient permissions to access this resource.")
+    return (
+        render_template(
+            "error.html",
+            status_code=403,
+            error_title="Forbidden",
+            error_message="You do not have permission to access this resource.",
+        ),
+        403,
+    )
+
+
 def login_required(view):
     """Require an active authenticated user session for the wrapped route."""
 
@@ -275,6 +296,28 @@ def login_required(view):
         return view(*args, **kwargs)
 
     return wrapped
+
+
+def role_required(*allowed_roles: str):
+    """Require an authenticated user whose role is in allowed_roles."""
+
+    def decorator(view):
+        @wraps(view)
+        @login_required
+        def wrapped(*args, **kwargs):
+            user = get_authenticated_user()
+            if user is None or user.get("role") not in allowed_roles:
+                return _forbidden_response()
+            return view(*args, **kwargs)
+
+        return wrapped
+
+    return decorator
+
+
+def admin_required(view):
+    """Require an authenticated user with the Admin role."""
+    return role_required("Admin")(view)
 
 
 @auth_bp.post("/logout")

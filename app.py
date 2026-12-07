@@ -9,9 +9,7 @@ from dotenv import load_dotenv
 from flask import Flask, jsonify, render_template, request
 from werkzeug.exceptions import HTTPException
 
-
-APP_TITLE = "Library Management System"
-SERVICE_NAME = "library-management-system"
+from config import get_config, parse_debug_flag, parse_port
 
 
 def _wants_json_response() -> bool:
@@ -49,37 +47,29 @@ def _error_response(status_code: int, title: str, message: str):
     )
 
 
-def parse_port(raw_port: str | None, default: int = 5000) -> int:
-    """Validate and parse a TCP port from configuration."""
-    if raw_port is None or raw_port.strip() == "":
-        return default
-    try:
-        port = int(raw_port)
-    except ValueError as exc:
-        raise ValueError(f"Invalid FLASK_PORT value: {raw_port!r}") from exc
-    if not 1 <= port <= 65535:
-        raise ValueError(f"FLASK_PORT must be between 1 and 65535, got {port}")
-    return port
-
-
-def parse_debug_flag(raw_debug: str | None) -> bool:
-    """Parse boolean debug flag safely from an environment string."""
-    if not raw_debug:
-        return False
-    return raw_debug.strip().lower() in {"1", "true", "yes", "on"}
-
-
-def create_app(test_config: dict[str, Any] | None = None) -> Flask:
+def create_app(
+    test_config: dict[str, Any] | None = None,
+    config_name: str | None = None,
+) -> Flask:
     """Create and configure the Flask application instance."""
     load_dotenv()
+
+    if (
+        config_name is None
+        and test_config
+        and test_config.get("TESTING")
+        and not os.environ.get("FLASK_ENV")
+        and not os.environ.get("APP_ENV")
+    ):
+        config_name = "testing"
+
+    config_obj = get_config(config_name)
+
     app = Flask(__name__)
-    app.config.from_mapping(
-        APP_TITLE=APP_TITLE,
-        SERVICE_NAME=SERVICE_NAME,
-        JSON_SORT_KEYS=False,
-    )
+    app.config.from_object(config_obj)
     if test_config:
         app.config.update(test_config)
+    config_obj.validate(app.config)
 
     if not app.logger.handlers:
         logging.basicConfig(
@@ -145,7 +135,8 @@ app = create_app()
 
 
 if __name__ == "__main__":
-    host = os.environ.get("FLASK_HOST", "127.0.0.1").strip() or "127.0.0.1"
-    port = parse_port(os.environ.get("FLASK_PORT"))
-    debug = parse_debug_flag(os.environ.get("FLASK_DEBUG"))
-    app.run(host=host, port=port, debug=debug)
+    app.run(
+        host=app.config["FLASK_HOST"],
+        port=app.config["FLASK_PORT"],
+        debug=app.config["DEBUG"],
+    )

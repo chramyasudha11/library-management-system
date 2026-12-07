@@ -5,6 +5,7 @@ import logging
 import os
 from typing import Any
 
+from dotenv import load_dotenv
 from flask import Flask, jsonify, render_template, request
 from werkzeug.exceptions import HTTPException
 
@@ -70,6 +71,7 @@ def parse_debug_flag(raw_debug: str | None) -> bool:
 
 def create_app(test_config: dict[str, Any] | None = None) -> Flask:
     """Create and configure the Flask application instance."""
+    load_dotenv()
     app = Flask(__name__)
     app.config.from_mapping(
         APP_TITLE=APP_TITLE,

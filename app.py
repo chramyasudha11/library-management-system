@@ -11,11 +11,12 @@ from werkzeug.exceptions import HTTPException
 
 from config import get_config, parse_debug_flag, parse_port
 from database.db import DatabaseError, check_db_connection, init_db, init_db_app
+from routes.auth import auth_bp
 
 
 def _wants_json_response() -> bool:
     """Return True when the client prefers JSON over HTML."""
-    if request.path.startswith("/health"):
+    if request.path.startswith("/health") or request.path.startswith("/api/"):
         return True
     best = request.accept_mimetypes.best_match(["application/json", "text/html"])
     return (
@@ -74,6 +75,8 @@ def create_app(
     init_db_app(app)
     with app.app_context():
         init_db()
+
+    app.register_blueprint(auth_bp)
 
     if not app.logger.handlers:
         logging.basicConfig(

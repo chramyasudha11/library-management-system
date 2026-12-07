@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+
+{% block title %}Welcome - {{ config.APP_TITLE }}{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-8">
+        <div class="card border-0 shadow-sm welcome-card">
+            <div class="card-body p-4 p-md-5">
+                <span class="badge text-bg-success mb-3">Application Ready</span>
+                <h1 class="display-6 fw-bold mb-3">Welcome to the {{ config.APP_TITLE }}</h1>
+                <p class="lead text-secondary mb-4">
+                    The Flask web server is initialized and running locally. Core modules will be added step by step.
+                </p>
+
+                <div class="d-flex flex-wrap align-items-center gap-3 mb-4">
+                    <button id="check-health-btn" type="button" class="btn btn-primary">
+                        Check System Health
+                    </button>
+                    <a href="{{ url_for('health_check') }}" class="btn btn-outline-secondary">
+                        View JSON (/health)
+                    </a>
+                </div>
+
+                <div id="health-status-box" class="alert alert-secondary mb-0 d-none" role="status">
+                    <div class="fw-semibold" id="health-status-title"></div>
+                    <div class="small mb-0" id="health-status-details"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

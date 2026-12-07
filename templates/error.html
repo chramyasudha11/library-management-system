@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+
+{% block title %}{{ status_code }} {{ error_title }} - {{ config.APP_TITLE }}{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-6">
+        <div class="card border-0 shadow-sm text-center">
+            <div class="card-body p-4 p-md-5">
+                <p class="display-4 fw-bold text-danger mb-2">{{ status_code }}</p>
+                <h1 class="h3 fw-semibold mb-3">{{ error_title }}</h1>
+                <p class="text-secondary mb-4">{{ error_message }}</p>
+                <a href="{{ url_for('home') }}" class="btn btn-primary">
+                    Return to Welcome Page
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

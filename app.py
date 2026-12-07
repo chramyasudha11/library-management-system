@@ -11,6 +11,8 @@ from werkzeug.exceptions import HTTPException
 
 from config import get_config, parse_debug_flag, parse_port
 from database.db import DatabaseError, check_db_connection, init_db, init_db_app
+from models.user import provision_initial_admin
+from routes.admin import admin_bp
 from routes.auth import auth_bp
 
 
@@ -75,8 +77,14 @@ def create_app(
     init_db_app(app)
     with app.app_context():
         init_db()
+        provision_initial_admin(
+            email=app.config.get("INITIAL_ADMIN_EMAIL"),
+            password=app.config.get("INITIAL_ADMIN_PASSWORD"),
+            full_name=app.config.get("INITIAL_ADMIN_NAME"),
+        )
 
     app.register_blueprint(auth_bp)
+    app.register_blueprint(admin_bp)
 
     if not app.logger.handlers:
         logging.basicConfig(

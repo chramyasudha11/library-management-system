@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 import logging
+import os
 from pathlib import Path
 import re
 import sqlite3
@@ -286,3 +287,42 @@ def verify_user_password(user: dict[str, Any] | None, password: str) -> bool:
     if not user or "password_hash" not in user:
         return False
     return verify_password(user["password_hash"], password)
+
+
+def provision_initial_admin(
+    email: str | None = None,
+    password: str | None = None,
+    full_name: str | None = None,
+    db_path: str | Path | None = None,
+) -> dict[str, Any] | None:
+    """Safely provision an initial Admin account from environment/config if absent."""
+    raw_email = (email if email is not None else os.environ.get("INITIAL_ADMIN_EMAIL", "")).strip()
+    raw_password = (
+        password if password is not None else os.environ.get("INITIAL_ADMIN_PASSWORD", "")
+    )
+    raw_name = (
+        full_name if full_name is not None else os.environ.get("INITIAL_ADMIN_NAME", "")
+    ).strip()
+
+    if not raw_email and not raw_password:
+        return None
+    if not raw_email or not raw_password:
+        logger.warning(
+            "Skipping initial admin provisioning: both INITIAL_ADMIN_EMAIL and INITIAL_ADMIN_PASSWORD are required."
+        )
+        return None
+
+    clean_email = _normalize_email(raw_email)
+    existing = get_user_by_email(clean_email, db_path=db_path)
+    if existing is not None:
+        return None
+
+    admin_name = raw_name or "System Administrator"
+    return create_user(
+        full_name=admin_name,
+        email=clean_email,
+        password=raw_password,
+        role="Admin",
+        is_active=True,
+        db_path=db_path,
+    )

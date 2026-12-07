@@ -14,6 +14,7 @@ from database.db import (
     db_connection,
     get_database_path,
     get_db,
+    init_db,
 )
 
 
@@ -112,3 +113,92 @@ def test_health_endpoint_reports_database_status(tmp_path):
         assert payload["status"] == "ok"
         assert payload["database"] == "connected"
         assert payload["foreign_keys"] is True
+
+
+def test_init_db_creates_database_file_and_tables(tmp_path):
+    db_file = tmp_path / "nested" / "library.db"
+    assert not db_file.exists()
+
+    initialized_path = init_db(db_path=db_file)
+
+    assert initialized_path == str(db_file)
+    assert db_file.is_file()
+
+    with db_connection(db_file) as conn:
+        tables = {
+            row["name"]
+            for row in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table';"
+            ).fetchall()
+        }
+        assert {"users", "books", "borrow_records"}.issubset(tables)
+
+
+def test_init_db_is_repeatable_and_preserves_existing_records(tmp_path):
+    db_file = tmp_path / "repeatable.db"
+    init_db(db_path=db_file)
+
+    with db_connection(db_file) as conn:
+        conn.execute(
+            "INSERT INTO users (username, email, password_hash, role) "
+            "VALUES ('alice', 'alice@example.com', 'hash_123', 'member');"
+        )
+        conn.execute(
+            "INSERT INTO books (isbn, title, author, total_copies, available_copies) "
+            "VALUES ('9780132350884', 'Clean Code', 'Robert C. Martin', 3, 3);"
+        )
+
+    # Re-run initialization multiple times
+    init_db(db_path=db_file)
+    init_db(db_path=db_file)
+
+    with db_connection(db_file) as conn:
+        user_count = conn.execute("SELECT COUNT(*) AS cnt FROM users;").fetchone()["cnt"]
+        book_count = conn.execute("SELECT COUNT(*) AS cnt FROM books;").fetchone()["cnt"]
+        assert user_count == 1
+        assert book_count == 1
+
+
+def test_init_db_handles_missing_and_invalid_schema(tmp_path):
+    db_file = tmp_path / "err.db"
+
+    with pytest.raises(DatabaseError, match="schema file not found"):
+        init_db(db_path=db_file, schema_path=tmp_path / "missing.sql")
+
+    empty_schema = tmp_path / "empty.sql"
+    empty_schema.write_text("   ", encoding="utf-8")
+    with pytest.raises(DatabaseError, match="empty"):
+        init_db(db_path=db_file, schema_path=empty_schema)
+
+    broken_schema = tmp_path / "broken.sql"
+    broken_schema.write_text("CREATE TABLE INVALID SYNTAX (;", encoding="utf-8")
+    with pytest.raises(DatabaseError, match="Failed to initialize database"):
+        init_db(db_path=db_file, schema_path=broken_schema)
+
+
+def test_create_app_initializes_database_on_startup(tmp_path):
+    db_file = tmp_path / "startup.db"
+    assert not db_file.exists()
+
+    app = create_app({"TESTING": True, "DATABASE_PATH": str(db_file)})
+    assert db_file.is_file()
+
+    with app.app_context():
+        tables = {
+            row["name"]
+            for row in get_db().execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table';"
+            ).fetchall()
+        }
+        assert {"users", "books", "borrow_records"}.issubset(tables)
+
+
+def test_init_db_cli_command(tmp_path):
+    db_file = tmp_path / "cli.db"
+    app = create_app({"TESTING": True, "DATABASE_PATH": str(db_file)})
+    runner = app.test_cli_runner()
+
+    result = runner.invoke(args=["init-db"])
+    assert result.exit_code == 0
+    assert "Initialized database at" in result.output
+    assert db_file.is_file()

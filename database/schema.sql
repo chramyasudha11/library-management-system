@@ -1,0 +1,42 @@
+-- Library Management System SQLite Schema
+-- Safe, idempotent initialization (preserves all existing records).
+
+CREATE TABLE IF NOT EXISTS users (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    username TEXT NOT NULL UNIQUE,
+    email TEXT NOT NULL UNIQUE,
+    password_hash TEXT NOT NULL,
+    role TEXT NOT NULL DEFAULT 'member' CHECK (role IN ('admin', 'librarian', 'member')),
+    is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
+    created_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP)
+);
+
+CREATE TABLE IF NOT EXISTS books (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    isbn TEXT UNIQUE,
+    title TEXT NOT NULL,
+    author TEXT NOT NULL,
+    category TEXT,
+    published_year INTEGER,
+    total_copies INTEGER NOT NULL DEFAULT 1 CHECK (total_copies >= 0),
+    available_copies INTEGER NOT NULL DEFAULT 1 CHECK (available_copies >= 0 AND available_copies <= total_copies),
+    created_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP)
+);
+
+CREATE TABLE IF NOT EXISTS borrow_records (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    book_id INTEGER NOT NULL,
+    borrowed_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP),
+    due_date TEXT NOT NULL,
+    returned_at TEXT,
+    status TEXT NOT NULL DEFAULT 'borrowed' CHECK (status IN ('borrowed', 'returned', 'overdue')),
+    FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE RESTRICT ON UPDATE CASCADE,
+    FOREIGN KEY (book_id) REFERENCES books (id) ON DELETE RESTRICT ON UPDATE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_books_title ON books (title);
+CREATE INDEX IF NOT EXISTS idx_books_author ON books (author);
+CREATE INDEX IF NOT EXISTS idx_borrow_records_user_id ON borrow_records (user_id);
+CREATE INDEX IF NOT EXISTS idx_borrow_records_book_id ON borrow_records (book_id);
+CREATE INDEX IF NOT EXISTS idx_borrow_records_status ON borrow_records (status);

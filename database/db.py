@@ -13,6 +13,7 @@ from config import DEFAULT_DB_PATH, resolve_database_path
 
 
 logger = logging.getLogger(__name__)
+DEFAULT_SCHEMA_PATH = Path(__file__).resolve().parent / "schema.sql"
 
 
 class DatabaseError(RuntimeError):
@@ -147,6 +148,41 @@ def check_db_connection(db_path: str | Path | None = None) -> dict[str, object]:
         raise DatabaseError("Database connectivity check failed.") from exc
 
 
+def init_db(
+    db_path: str | Path | None = None,
+    schema_path: str | Path | None = None,
+) -> str:
+    """Safely initialize the SQLite database schema without removing existing data."""
+    target_schema = Path(schema_path) if schema_path is not None else DEFAULT_SCHEMA_PATH
+    if not target_schema.is_file():
+        raise DatabaseError(f"Database schema file not found: {target_schema}")
+
+    try:
+        schema_sql = target_schema.read_text(encoding="utf-8").strip()
+    except OSError as exc:
+        logger.exception("Failed to read database schema file: %s", target_schema)
+        raise DatabaseError(f"Unable to read database schema file: {target_schema}") from exc
+
+    if not schema_sql:
+        raise DatabaseError(f"Database schema file is empty: {target_schema}")
+
+    resolved_db_path = get_database_path(db_path)
+    try:
+        with db_connection(db_path=resolved_db_path) as conn:
+            conn.executescript(schema_sql)
+    except (DatabaseError, sqlite3.Error) as exc:
+        logger.exception("Database initialization failed for %s", resolved_db_path)
+        raise DatabaseError(f"Failed to initialize database at {resolved_db_path}.") from exc
+
+    return resolved_db_path
+
+
 def init_db_app(app: Flask) -> None:
-    """Register database connection teardown handler with the Flask app."""
+    """Register database teardown handler and CLI command with the Flask app."""
     app.teardown_appcontext(close_db)
+
+    @app.cli.command("init-db")
+    def init_db_command() -> None:
+        """Initialize the SQLite database tables."""
+        db_file = init_db()
+        print(f"Initialized database at {db_file}")

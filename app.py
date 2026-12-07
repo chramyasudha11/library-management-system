@@ -10,6 +10,7 @@ from flask import Flask, jsonify, render_template, request
 from werkzeug.exceptions import HTTPException
 
 from config import get_config, parse_debug_flag, parse_port
+from database.db import DatabaseError, check_db_connection, init_db_app
 
 
 def _wants_json_response() -> bool:
@@ -70,6 +71,7 @@ def create_app(
     if test_config:
         app.config.update(test_config)
     config_obj.validate(app.config)
+    init_db_app(app)
 
     if not app.logger.handlers:
         logging.basicConfig(
@@ -83,16 +85,33 @@ def create_app(
 
     @app.get("/health")
     def health_check():
-        return (
-            jsonify(
-                {
-                    "status": "ok",
-                    "service": app.config["SERVICE_NAME"],
-                    "timestamp": datetime.now(timezone.utc).isoformat(),
-                }
-            ),
-            200,
-        )
+        try:
+            db_status = check_db_connection()
+            return (
+                jsonify(
+                    {
+                        "status": "ok",
+                        "service": app.config["SERVICE_NAME"],
+                        "database": "connected" if db_status["connected"] else "unavailable",
+                        "foreign_keys": db_status["foreign_keys"],
+                        "timestamp": datetime.now(timezone.utc).isoformat(),
+                    }
+                ),
+                200,
+            )
+        except DatabaseError as exc:
+            app.logger.error("Health check database failure: %s", exc)
+            return (
+                jsonify(
+                    {
+                        "status": "error",
+                        "service": app.config["SERVICE_NAME"],
+                        "database": "unavailable",
+                        "timestamp": datetime.now(timezone.utc).isoformat(),
+                    }
+                ),
+                503,
+            )
 
     @app.errorhandler(404)
     def handle_not_found(_error: HTTPException):

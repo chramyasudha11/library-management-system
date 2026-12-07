@@ -7,9 +7,11 @@ from routes.auth import (
     get_authenticated_user,
     librarian_required,
     login_required,
+    member_required,
     role_required,
 )
 from routes.librarian import librarian_bp
+from routes.member import member_bp
 
 __all__ = [
     "admin_bp",
@@ -19,5 +21,7 @@ __all__ = [
     "librarian_bp",
     "librarian_required",
     "login_required",
+    "member_bp",
+    "member_required",
     "role_required",
 ]

@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+
+{% block title %}Sign In - {{ config.APP_TITLE }}{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center align-items-center py-3 py-md-4">
+    <div class="col-12 col-sm-10 col-md-8 col-lg-5 col-xl-4">
+        <div class="card login-card border-0 shadow-sm bg-white">
+            <div class="card-body p-4 p-sm-5">
+                <div class="text-center mb-4">
+                    <div class="login-brand-badge mx-auto mb-3" aria-hidden="true">
+                        <span>LMS</span>
+                    </div>
+                    <h1 class="h4 fw-bold text-dark mb-1">Welcome Back</h1>
+                    <p class="text-muted small mb-0">
+                        Sign in to your {{ config.APP_TITLE }} account
+                    </p>
+                </div>
+
+                <div
+                    id="login-alert"
+                    class="alert d-none small py-2 px-3 mb-3"
+                    role="alert"
+                    aria-live="polite"
+                ></div>
+
+                <form id="login-form" novalidate>
+                    <div class="mb-3">
+                        <label for="email" class="form-label fw-semibold small text-dark">
+                            Email Address
+                        </label>
+                        <input
+                            type="email"
+                            class="form-control login-input"
+                            id="email"
+                            name="email"
+                            placeholder="name@library.local"
+                            autocomplete="email"
+                            required
+                        >
+                        <div id="email-error" class="invalid-feedback">
+                            Please enter a valid email address.
+                        </div>
+                    </div>
+
+                    <div class="mb-4">
+                        <label for="password" class="form-label fw-semibold small text-dark">
+                            Password
+                        </label>
+                        <div class="input-group">
+                            <input
+                                type="password"
+                                class="form-control login-input"
+                                id="password"
+                                name="password"
+                                placeholder="Enter your password"
+                                autocomplete="current-password"
+                                required
+                            >
+                            <button
+                                class="btn btn-outline-secondary login-toggle-btn"
+                                type="button"
+                                id="toggle-password"
+                                aria-label="Show password"
+                                aria-pressed="false"
+                                aria-controls="password"
+                            >
+                                Show
+                            </button>
+                        </div>
+                        <div id="password-error" class="invalid-feedback d-block d-none">
+                            Please enter your password.
+                        </div>
+                    </div>
+
+                    <button
+                        type="submit"
+                        id="login-submit-btn"
+                        class="btn btn-primary login-submit-btn w-100 py-2 fw-semibold"
+                    >
+                        <span
+                            id="login-spinner"
+                            class="spinner-border spinner-border-sm me-2 d-none"
+                            role="status"
+                            aria-hidden="true"
+                        ></span>
+                        <span id="login-btn-text">Sign In</span>
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/login.js') }}"></script>
+{% endblock %}

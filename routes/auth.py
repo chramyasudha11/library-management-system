@@ -325,6 +325,11 @@ def librarian_required(view):
     return role_required("Librarian", "Admin")(view)
 
 
+def member_required(view):
+    """Require an authenticated user with the Member role."""
+    return role_required("Member")(view)
+
+
 @auth_bp.post("/logout")
 def logout():
     """Clear the current authenticated session safely."""

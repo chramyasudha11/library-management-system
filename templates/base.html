@@ -18,7 +18,10 @@
             <a class="navbar-brand fw-semibold" href="{{ url_for('home') }}">
                 {{ config.APP_TITLE }}
             </a>
-            <div class="ms-auto">
+            <div class="ms-auto d-flex align-items-center gap-2">
+                <a class="btn btn-light btn-sm text-primary fw-semibold" href="{{ url_for('login_page') }}">
+                    Sign In
+                </a>
                 <a class="btn btn-outline-light btn-sm" href="{{ url_for('health_check') }}">
                     Health Endpoint
                 </a>
@@ -42,5 +45,6 @@
         crossorigin="anonymous"
     ></script>
     <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+    {% block scripts %}{% endblock %}
 </body>
 </html>

@@ -6,14 +6,20 @@ import os
 from typing import Any
 
 from dotenv import load_dotenv
-from flask import Flask, jsonify, render_template, request
+from flask import Flask, g, jsonify, redirect, render_template, request, url_for
 from werkzeug.exceptions import HTTPException
 
 from config import get_config, parse_debug_flag, parse_port
 from database.db import DatabaseError, check_db_connection, init_db, init_db_app
 from models.user import provision_initial_admin
 from routes.admin import admin_bp
-from routes.auth import auth_bp
+from routes.auth import (
+    admin_required,
+    auth_bp,
+    get_authenticated_user,
+    member_required,
+    serialize_user,
+)
 from routes.librarian import librarian_bp
 from routes.member import member_bp
 
@@ -99,6 +105,38 @@ def create_app(
     @app.get("/")
     def home():
         return render_template("index.html")
+
+    @app.get("/login")
+    def login_page():
+        user = get_authenticated_user()
+        if user is not None:
+            role_targets = {
+                "Admin": url_for("admin_landing"),
+                "Librarian": url_for("librarian.librarian_operations"),
+                "Member": url_for("member_landing"),
+            }
+            return redirect(role_targets.get(user["role"], url_for("home")))
+        return render_template("login.html")
+
+    @app.get("/admin")
+    @admin_required
+    def admin_landing():
+        return render_template(
+            "role_landing.html",
+            page_title="Admin Workspace",
+            status_message="Administrator session active.",
+            user=serialize_user(g.current_user),
+        )
+
+    @app.get("/member")
+    @member_required
+    def member_landing():
+        return render_template(
+            "role_landing.html",
+            page_title="Member Portal",
+            status_message="Member session active.",
+            user=serialize_user(g.current_user),
+        )
 
     @app.get("/health")
     def health_check():

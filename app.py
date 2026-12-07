@@ -106,17 +106,27 @@ def create_app(
     def home():
         return render_template("index.html")
 
+    def _redirect_for_role(role: str):
+        role_targets = {
+            "Admin": url_for("admin_landing"),
+            "Librarian": url_for("librarian.librarian_operations"),
+            "Member": url_for("member_landing"),
+        }
+        return redirect(role_targets.get(role, url_for("home")))
+
     @app.get("/login")
     def login_page():
         user = get_authenticated_user()
         if user is not None:
-            role_targets = {
-                "Admin": url_for("admin_landing"),
-                "Librarian": url_for("librarian.librarian_operations"),
-                "Member": url_for("member_landing"),
-            }
-            return redirect(role_targets.get(user["role"], url_for("home")))
+            return _redirect_for_role(user["role"])
         return render_template("login.html")
+
+    @app.get("/register")
+    def register_page():
+        user = get_authenticated_user()
+        if user is not None:
+            return _redirect_for_role(user["role"])
+        return render_template("register.html")
 
     @app.get("/admin")
     @admin_required

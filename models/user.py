@@ -10,6 +10,7 @@ from typing import Any, Iterator
 from flask import has_app_context
 
 from database.db import DatabaseError, db_connection, get_db
+from security import hash_password, is_password_hashed, verify_password
 
 
 logger = logging.getLogger(__name__)
@@ -46,9 +47,22 @@ def _normalize_email(email: str) -> str:
     return normalized
 
 
-def _validate_password_hash(password_hash: str) -> str:
-    if not isinstance(password_hash, str) or not password_hash.strip():
-        raise ValueError("password_hash is required and cannot be empty.")
+def _resolve_password_hash(
+    *,
+    password: str | None = None,
+    password_hash: str | None = None,
+) -> str:
+    """Return a valid Werkzeug password hash, never allowing plain-text storage."""
+    if password is None and password_hash is None:
+        raise ValueError("Either password or password_hash is required.")
+    if password is not None and password_hash is not None:
+        raise ValueError("Provide either password or password_hash, not both.")
+    if password is not None:
+        return hash_password(password)
+    if not isinstance(password_hash, str) or not is_password_hashed(password_hash):
+        raise ValueError(
+            "password_hash must be a valid Werkzeug password hash; pass password= to hash automatically."
+        )
     return password_hash
 
 
@@ -114,15 +128,17 @@ def _managed_connection(
 def create_user(
     full_name: str,
     email: str,
-    password_hash: str,
+    password_hash: str | None = None,
     role: str = "Member",
     is_active: bool | int = True,
     db_path: str | Path | None = None,
+    *,
+    password: str | None = None,
 ) -> dict[str, Any]:
-    """Create a new user record and return the created user dictionary."""
+    """Create a new user record with a hashed password and return the created user."""
     clean_name = _normalize_full_name(full_name)
     clean_email = _normalize_email(email)
-    clean_hash = _validate_password_hash(password_hash)
+    clean_hash = _resolve_password_hash(password=password, password_hash=password_hash)
     clean_role = _validate_role(role)
     clean_active = _validate_is_active(is_active)
 
@@ -201,6 +217,7 @@ def update_user(
     *,
     full_name: str | None = None,
     email: str | None = None,
+    password: str | None = None,
     password_hash: str | None = None,
     role: str | None = None,
     is_active: bool | int | None = None,
@@ -217,9 +234,9 @@ def update_user(
     if email is not None:
         assignments.append("email = ?")
         params.append(_normalize_email(email))
-    if password_hash is not None:
+    if password is not None or password_hash is not None:
         assignments.append("password_hash = ?")
-        params.append(_validate_password_hash(password_hash))
+        params.append(_resolve_password_hash(password=password, password_hash=password_hash))
     if role is not None:
         assignments.append("role = ?")
         params.append(_validate_role(role))
@@ -262,3 +279,10 @@ def email_exists(
     with _managed_connection(db_path=db_path, write=False) as conn:
         row = conn.execute(query, params).fetchone()
         return row is not None
+
+
+def verify_user_password(user: dict[str, Any] | None, password: str) -> bool:
+    """Verify a plain-text password against a user record's stored password hash."""
+    if not user or "password_hash" not in user:
+        return False
+    return verify_password(user["password_hash"], password)

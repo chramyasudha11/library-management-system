@@ -10,6 +10,7 @@ from flask import Blueprint, current_app, g, jsonify, render_template, request, 
 
 from database.db import DatabaseError
 from models.user import (
+    VALID_ROLES,
     DuplicateEmailError,
     create_user,
     get_user_by_email,
@@ -233,45 +234,29 @@ def get_authenticated_user() -> dict[str, Any] | None:
     return user
 
 
-def _unauthorized_response():
-    """Return a JSON or HTML 401 Unauthorized response matching the request type."""
+def _auth_error_response(
+    status_code: int,
+    title: str,
+    api_message: str,
+    html_message: str,
+):
+    """Return a JSON or HTML authentication/authorization error response."""
     if request.path.startswith("/api/"):
-        return _json_error(401, "Unauthorized", "Authentication required.")
+        return _json_error(status_code, title, api_message)
     best = request.accept_mimetypes.best_match(["application/json", "text/html"])
     if (
         best == "application/json"
         and request.accept_mimetypes[best] > request.accept_mimetypes["text/html"]
     ):
-        return _json_error(401, "Unauthorized", "Authentication required.")
+        return _json_error(status_code, title, api_message)
     return (
         render_template(
             "error.html",
-            status_code=401,
-            error_title="Unauthorized",
-            error_message="Authentication required. Please log in to continue.",
+            status_code=status_code,
+            error_title=title,
+            error_message=html_message,
         ),
-        401,
-    )
-
-
-def _forbidden_response():
-    """Return a JSON or HTML 403 Forbidden response matching the request type."""
-    if request.path.startswith("/api/"):
-        return _json_error(403, "Forbidden", "Insufficient permissions to access this resource.")
-    best = request.accept_mimetypes.best_match(["application/json", "text/html"])
-    if (
-        best == "application/json"
-        and request.accept_mimetypes[best] > request.accept_mimetypes["text/html"]
-    ):
-        return _json_error(403, "Forbidden", "Insufficient permissions to access this resource.")
-    return (
-        render_template(
-            "error.html",
-            status_code=403,
-            error_title="Forbidden",
-            error_message="You do not have permission to access this resource.",
-        ),
-        403,
+        status_code,
     )
 
 
@@ -291,7 +276,12 @@ def login_required(view):
             )
 
         if user is None:
-            return _unauthorized_response()
+            return _auth_error_response(
+                401,
+                "Unauthorized",
+                "Authentication required.",
+                "Authentication required. Please log in to continue.",
+            )
 
         return view(*args, **kwargs)
 
@@ -299,15 +289,27 @@ def login_required(view):
 
 
 def role_required(*allowed_roles: str):
-    """Require an authenticated user whose role is in allowed_roles."""
+    """Require an authenticated user whose authoritative DB role is in allowed_roles."""
+    if not allowed_roles:
+        raise ValueError("At least one allowed role must be specified.")
+    invalid_roles = [role for role in allowed_roles if role not in VALID_ROLES]
+    if invalid_roles:
+        raise ValueError(f"Invalid role(s) specified: {', '.join(invalid_roles)}.")
+
+    allowed_set = frozenset(allowed_roles)
 
     def decorator(view):
         @wraps(view)
         @login_required
         def wrapped(*args, **kwargs):
             user = get_authenticated_user()
-            if user is None or user.get("role") not in allowed_roles:
-                return _forbidden_response()
+            if user is None or user.get("role") not in allowed_set:
+                return _auth_error_response(
+                    403,
+                    "Forbidden",
+                    "Insufficient permissions to access this resource.",
+                    "You do not have permission to access this resource.",
+                )
             return view(*args, **kwargs)
 
         return wrapped

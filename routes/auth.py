@@ -1,16 +1,18 @@
 from __future__ import annotations
 
+from functools import wraps
 import logging
 import re
 from typing import Any
 
-from flask import Blueprint, jsonify, request, session
+from flask import Blueprint, g, jsonify, request, session
 
 from database.db import DatabaseError
 from models.user import (
     DuplicateEmailError,
     create_user,
     get_user_by_email,
+    get_user_by_id,
     verify_user_password,
 )
 from security import validate_raw_password
@@ -170,3 +172,49 @@ def login():
         ),
         200,
     )
+
+
+def login_required(view):
+    """Require an active authenticated user session for the wrapped route."""
+
+    @wraps(view)
+    def wrapped(*args, **kwargs):
+        user_id = session.get("user_id")
+        if user_id is None:
+            return _json_error(401, "Unauthorized", "Authentication required.")
+
+        try:
+            user = get_user_by_id(user_id)
+        except ValueError:
+            session.clear()
+            return _json_error(401, "Unauthorized", "Authentication required.")
+        except DatabaseError as exc:
+            logger.exception("Database error while verifying session user: %s", exc)
+            return _json_error(
+                500,
+                "Internal Server Error",
+                "Unable to verify authentication status.",
+            )
+
+        if user is None or not user["is_active"]:
+            session.clear()
+            return _json_error(401, "Unauthorized", "Authentication required.")
+
+        g.current_user = user
+        return view(*args, **kwargs)
+
+    return wrapped
+
+
+@auth_bp.post("/logout")
+def logout():
+    """Clear the current authenticated session safely."""
+    session.clear()
+    return jsonify({"message": "Logout successful."}), 200
+
+
+@auth_bp.get("/me")
+@login_required
+def get_current_user():
+    """Return the currently authenticated user's public profile."""
+    return jsonify({"user": serialize_user(g.current_user)}), 200

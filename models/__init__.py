@@ -9,6 +9,7 @@ from models.user import (
     get_user_by_email,
     get_user_by_id,
     update_user,
+    verify_user_password,
 )
 
 __all__ = [
@@ -20,4 +21,5 @@ __all__ = [
     "get_user_by_email",
     "get_user_by_id",
     "update_user",
+    "verify_user_password",
 ]

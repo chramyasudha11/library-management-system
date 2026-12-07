@@ -140,8 +140,8 @@ def test_init_db_is_repeatable_and_preserves_existing_records(tmp_path):
 
     with db_connection(db_file) as conn:
         conn.execute(
-            "INSERT INTO users (username, email, password_hash, role) "
-            "VALUES ('alice', 'alice@example.com', 'hash_123', 'member');"
+            "INSERT INTO users (full_name, email, password_hash, role) "
+            "VALUES ('Alice Reader', 'alice@example.com', 'hash_123', 'Member');"
         )
         conn.execute(
             "INSERT INTO books (isbn, title, author, total_copies, available_copies) "

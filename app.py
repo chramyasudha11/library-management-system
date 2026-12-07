@@ -10,7 +10,7 @@ from flask import Flask, jsonify, render_template, request
 from werkzeug.exceptions import HTTPException
 
 from config import get_config, parse_debug_flag, parse_port
-from database.db import DatabaseError, check_db_connection, init_db_app
+from database.db import DatabaseError, check_db_connection, init_db, init_db_app
 
 
 def _wants_json_response() -> bool:
@@ -72,6 +72,8 @@ def create_app(
         app.config.update(test_config)
     config_obj.validate(app.config)
     init_db_app(app)
+    with app.app_context():
+        init_db()
 
     if not app.logger.handlers:
         logging.basicConfig(

@@ -1,11 +1,12 @@
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
 from functools import wraps
 import logging
 import re
 from typing import Any
 
-from flask import Blueprint, g, jsonify, request, session
+from flask import Blueprint, current_app, g, jsonify, render_template, request, session
 
 from database.db import DatabaseError
 from models.user import (
@@ -162,6 +163,7 @@ def login():
     session["user_email"] = user["email"]
     session["user_role"] = user["role"]
     session.permanent = True
+    _refresh_session_expiry()
 
     return (
         jsonify(
@@ -174,20 +176,91 @@ def login():
     )
 
 
+def _is_session_expired() -> bool:
+    """Return True if the current session carries an expired timestamp."""
+    expires_at = session.get("expires_at")
+    if expires_at is None:
+        return False
+    try:
+        expiry_ts = float(expires_at)
+    except (TypeError, ValueError):
+        return True
+    return datetime.now(timezone.utc).timestamp() > expiry_ts
+
+
+def _refresh_session_expiry() -> None:
+    """Set or slide the session expiration timestamp based on PERMANENT_SESSION_LIFETIME."""
+    lifetime = current_app.config.get("PERMANENT_SESSION_LIFETIME")
+    if isinstance(lifetime, timedelta):
+        session["expires_at"] = (datetime.now(timezone.utc) + lifetime).timestamp()
+
+
+@auth_bp.before_app_request
+def enforce_session_expiration() -> None:
+    """Clear expired authenticated sessions before handling any request."""
+    if session.get("user_id") is not None and _is_session_expired():
+        session.clear()
+
+
+def get_authenticated_user() -> dict[str, Any] | None:
+    """Return the currently authenticated active user, or None if unauthenticated/expired."""
+    cached = getattr(g, "current_user", None)
+    if cached is not None:
+        return cached
+
+    if _is_session_expired():
+        session.clear()
+        return None
+
+    user_id = session.get("user_id")
+    if user_id is None:
+        return None
+
+    try:
+        user = get_user_by_id(user_id)
+    except ValueError:
+        session.clear()
+        return None
+
+    if user is None or not user["is_active"]:
+        session.clear()
+        return None
+
+    if current_app.config.get("SESSION_REFRESH_EACH_REQUEST", True):
+        _refresh_session_expiry()
+
+    g.current_user = user
+    return user
+
+
+def _unauthorized_response():
+    """Return a JSON or HTML 401 Unauthorized response matching the request type."""
+    if request.path.startswith("/api/"):
+        return _json_error(401, "Unauthorized", "Authentication required.")
+    best = request.accept_mimetypes.best_match(["application/json", "text/html"])
+    if (
+        best == "application/json"
+        and request.accept_mimetypes[best] > request.accept_mimetypes["text/html"]
+    ):
+        return _json_error(401, "Unauthorized", "Authentication required.")
+    return (
+        render_template(
+            "error.html",
+            status_code=401,
+            error_title="Unauthorized",
+            error_message="Authentication required. Please log in to continue.",
+        ),
+        401,
+    )
+
+
 def login_required(view):
     """Require an active authenticated user session for the wrapped route."""
 
     @wraps(view)
     def wrapped(*args, **kwargs):
-        user_id = session.get("user_id")
-        if user_id is None:
-            return _json_error(401, "Unauthorized", "Authentication required.")
-
         try:
-            user = get_user_by_id(user_id)
-        except ValueError:
-            session.clear()
-            return _json_error(401, "Unauthorized", "Authentication required.")
+            user = get_authenticated_user()
         except DatabaseError as exc:
             logger.exception("Database error while verifying session user: %s", exc)
             return _json_error(
@@ -196,11 +269,9 @@ def login_required(view):
                 "Unable to verify authentication status.",
             )
 
-        if user is None or not user["is_active"]:
-            session.clear()
-            return _json_error(401, "Unauthorized", "Authentication required.")
+        if user is None:
+            return _unauthorized_response()
 
-        g.current_user = user
         return view(*args, **kwargs)
 
     return wrapped

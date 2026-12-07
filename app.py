@@ -14,6 +14,7 @@ from database.db import DatabaseError, check_db_connection, init_db, init_db_app
 from models.user import provision_initial_admin
 from routes.admin import admin_bp
 from routes.auth import auth_bp
+from routes.librarian import librarian_bp
 
 
 def _wants_json_response() -> bool:
@@ -85,6 +86,7 @@ def create_app(
 
     app.register_blueprint(auth_bp)
     app.register_blueprint(admin_bp)
+    app.register_blueprint(librarian_bp)
 
     if not app.logger.handlers:
         logging.basicConfig(

@@ -42,11 +42,19 @@ def list_all_fines():
 def list_my_fines():
     """Return the authenticated user's fines and total unpaid balance."""
     fines = list_fines(user_id=g.current_user["id"])
-    unpaid_total = round(
-        sum(float(f["amount"]) for f in fines if f["status"] == "unpaid"),
-        2,
-    )
-    return jsonify({"fines": fines, "unpaid_total": unpaid_total}), 200
+    totals = {
+        status: round(sum(float(item["amount"]) for item in fines if item["status"] == status), 2)
+        for status in ("unpaid", "paid", "waived")
+    }
+    counts = {
+        status: sum(1 for item in fines if item["status"] == status)
+        for status in ("unpaid", "paid", "waived")
+    }
+    return jsonify({
+        "fines": fines,
+        "unpaid_total": totals["unpaid"],
+        "summary": {"amounts": totals, "counts": counts},
+    }), 200
 
 
 @fines_bp.post("/assess")

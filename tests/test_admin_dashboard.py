@@ -1,0 +1,68 @@
+from __future__ import annotations
+
+import pytest
+
+from app import create_app
+from models.user import create_user
+
+
+@pytest.fixture()
+def setup_app(tmp_path):
+    db_file = tmp_path / "admin_dashboard.db"
+    app = create_app(
+        {
+            "TESTING": True,
+            "DATABASE_PATH": str(db_file),
+            "SQLALCHEMY_DATABASE_URI": f"sqlite:///{db_file.as_posix()}",
+            "SECRET_KEY": "test-secret-key",
+        }
+    )
+    with app.app_context():
+        admin = create_user("Admin One", "admin@example.com", password="Password1", role="Admin")
+        member = create_user("Member One", "member@example.com", password="Password1", role="Member")
+    return app.test_client(), admin["id"], member["id"]
+
+
+def _login(client, email: str):
+    resp = client.post("/api/auth/login", json={"email": email, "password": "Password1"})
+    assert resp.status_code == 200
+
+
+def test_admin_dashboard_and_user_management_api(setup_app):
+    client, admin_id, member_id = setup_app
+
+    # Member blocked
+    _login(client, "member@example.com")
+    assert client.get("/api/admin/users").status_code == 403
+    assert client.get("/api/admin/stats").status_code == 403
+
+    # Admin can view dashboard, stats, and manage users
+    _login(client, "admin@example.com")
+    page = client.get("/admin")
+    assert page.status_code == 200
+    assert b"Admin Dashboard" in page.data
+
+    stats = client.get("/api/admin/stats")
+    assert stats.status_code == 200
+    assert stats.get_json()["users"]["total"] >= 2
+
+    created = client.post(
+        "/api/admin/users",
+        json={
+            "full_name": "New Librarian",
+            "email": "newlib@example.com",
+            "password": "Password1",
+            "role": "Librarian",
+        },
+    )
+    assert created.status_code == 201
+    assert created.get_json()["user"]["role"] == "Librarian"
+
+    # Self-deactivation blocked
+    self_patch = client.patch(f"/api/admin/users/{admin_id}", json={"is_active": False})
+    assert self_patch.status_code == 400
+
+    # Member deactivated
+    patch_res = client.patch(f"/api/admin/users/{member_id}", json={"is_active": False})
+    assert patch_res.status_code == 200
+    assert patch_res.get_json()["user"]["is_active"] is False

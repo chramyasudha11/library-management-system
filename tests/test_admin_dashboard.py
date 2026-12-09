@@ -41,6 +41,11 @@ def test_admin_dashboard_and_user_management_api(setup_app):
     page = client.get("/admin")
     assert page.status_code == 200
     assert b"Admin Dashboard" in page.data
+    assert b"member-activity-panel" in page.data
+    admin_script = client.get("/static/js/admin.js")
+    assert admin_script.status_code == 200
+    assert b"view-activity-btn" in admin_script.data
+    assert b"/api/admin/members/" in admin_script.data
 
     inactive = client.get("/api/admin/users?active_only=false")
     assert inactive.status_code == 200
@@ -49,6 +54,16 @@ def test_admin_dashboard_and_user_management_api(setup_app):
     stats = client.get("/api/admin/stats")
     assert stats.status_code == 200
     assert stats.get_json()["users"]["total"] >= 2
+
+    activity = client.get(f"/api/admin/members/{member_id}/activity")
+    assert activity.status_code == 200
+    activity_data = activity.get_json()
+    assert activity_data["member"]["email"] == "member@example.com"
+    assert activity_data["borrowing"]["total"] == 0
+    assert activity_data["reservations"]["active"] == 0
+    assert activity_data["fines"]["unpaid_amount"] == 0
+    assert activity_data["unread_notifications"] == 0
+    assert client.get("/api/admin/members/99999/activity").status_code == 404
 
     created = client.post(
         "/api/admin/users",

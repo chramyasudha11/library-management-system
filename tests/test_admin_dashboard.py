@@ -41,6 +41,9 @@ def test_admin_dashboard_and_user_management_api(setup_app):
     page = client.get("/admin")
     assert page.status_code == 200
     assert b"Admin Dashboard" in page.data
+    assert b"Library Analytics" in page.data
+    assert b"popular-books-tbody" in page.data
+    assert b"reports-refresh-btn" in page.data
     assert b"member-activity-panel" in page.data
     admin_script = client.get("/static/js/admin.js")
     assert admin_script.status_code == 200

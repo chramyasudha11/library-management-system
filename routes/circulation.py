@@ -222,9 +222,17 @@ def my_borrows_endpoint():
     conn = get_db()
     if _sync_overdue(conn) > 0:
         conn.commit()
+    status = (request.args.get("status") or "").strip().lower()
+    if status and status not in {"borrowed", "returned", "overdue"}:
+        return _json_error(400, "Bad Request", "status must be borrowed, returned, or overdue.")
+    where_sql = "WHERE br.user_id = ?"
+    params: list[Any] = [g.current_user["id"]]
+    if status:
+        where_sql += " AND br.status = ?"
+        params.append(status)
     rows = conn.execute(
-        f"{_RECORD_SELECT} WHERE br.user_id = ? ORDER BY br.id DESC;",
-        (g.current_user["id"],),
+        f"{_RECORD_SELECT} {where_sql} ORDER BY br.id DESC;",
+        params,
     ).fetchall()
     return jsonify({"records": [dict(row) for row in rows]}), 200
 

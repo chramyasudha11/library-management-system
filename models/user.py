@@ -192,8 +192,8 @@ def get_user_by_email(
 def get_all_users(
     role: str | None = None,
     active_only: bool = False,
-    is_active: bool | None = None,
     db_path: str | Path | None = None,
+    is_active: bool | None = None,
 ) -> list[dict[str, Any]]:
     """Retrieve users, optionally filtered by role and/or active status."""
     clauses: list[str] = []

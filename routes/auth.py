@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 from functools import wraps
 import logging
 import re
+import time
 from typing import Any
 
 from flask import Blueprint, current_app, g, jsonify, render_template, request, session
@@ -122,6 +123,43 @@ def register():
     )
 
 
+def _get_attempt_store() -> dict[tuple[str, str], dict[str, float | int]]:
+    return current_app.extensions.setdefault("login_attempts", {})
+
+
+def _login_rate_key(email: str) -> tuple[str, str]:
+    remote = request.remote_addr or "unknown"
+    return (remote, email.strip().lower())
+
+
+def _check_login_lockout(key: tuple[str, str]) -> int | None:
+    store = _get_attempt_store()
+    entry = store.get(key)
+    if not entry:
+        return None
+    locked_until = float(entry.get("locked_until", 0.0))
+    now = time.monotonic()
+    if locked_until > now:
+        return max(1, int(locked_until - now) + 1)
+    if locked_until and locked_until <= now:
+        store.pop(key, None)
+    return None
+
+
+def _record_failed_login(key: tuple[str, str]) -> None:
+    max_attempts = int(current_app.config.get("LOGIN_MAX_ATTEMPTS", 5))
+    lockout_seconds = int(current_app.config.get("LOGIN_LOCKOUT_SECONDS", 300))
+    store = _get_attempt_store()
+    entry = store.setdefault(key, {"count": 0, "locked_until": 0.0})
+    entry["count"] = int(entry["count"]) + 1
+    if entry["count"] >= max_attempts:
+        entry["locked_until"] = time.monotonic() + lockout_seconds
+
+
+def _clear_failed_login(key: tuple[str, str]) -> None:
+    _get_attempt_store().pop(key, None)
+
+
 @auth_bp.post("/login")
 def login():
     """Authenticate an active user by email and password and start a session."""
@@ -137,6 +175,17 @@ def login():
     if not isinstance(raw_password, str) or not raw_password:
         return _json_error(400, "Bad Request", "Password is required.")
 
+    rate_key = _login_rate_key(raw_email)
+    retry_after = _check_login_lockout(rate_key)
+    if retry_after is not None:
+        resp, status_code = _json_error(
+            429,
+            "Too Many Requests",
+            "Too many failed login attempts. Please try again later.",
+        )
+        resp.headers["Retry-After"] = str(retry_after)
+        return resp, status_code
+
     try:
         user = get_user_by_email(raw_email)
     except ValueError as exc:
@@ -150,6 +199,7 @@ def login():
         )
 
     if user is None or not verify_user_password(user, raw_password):
+        _record_failed_login(rate_key)
         return _json_error(401, "Unauthorized", "Invalid email or password.")
 
     if not user["is_active"]:
@@ -159,6 +209,7 @@ def login():
             "Account is inactive. Please contact an administrator.",
         )
 
+    _clear_failed_login(rate_key)
     session.clear()
     session["user_id"] = user["id"]
     session["user_email"] = user["email"]

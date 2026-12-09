@@ -229,3 +229,17 @@ CREATE TABLE IF NOT EXISTS privacy_requests (
  FOREIGN KEY(reviewed_by) REFERENCES users(id) ON DELETE SET NULL
 );
 CREATE INDEX IF NOT EXISTS idx_privacy_requests_status ON privacy_requests(status,created_at);
+
+
+CREATE TABLE IF NOT EXISTS scanner_events (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ staff_user_id INTEGER NOT NULL,
+ scan_type TEXT NOT NULL CHECK(scan_type IN ('book','member')),
+ scanned_value TEXT NOT NULL,
+ matched_record_id INTEGER,
+ outcome TEXT NOT NULL CHECK(outcome IN ('matched','not_found')),
+ scanned_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ FOREIGN KEY(staff_user_id) REFERENCES users(id) ON DELETE RESTRICT
+);
+CREATE INDEX IF NOT EXISTS idx_scanner_events_staff_date ON scanner_events(staff_user_id,scanned_at);
+CREATE INDEX IF NOT EXISTS idx_scanner_events_value ON scanner_events(scan_type,scanned_value);

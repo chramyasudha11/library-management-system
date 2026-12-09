@@ -11,6 +11,7 @@ from models.reservation import (
     expire_reservations,
     fulfill_reservation,
     list_reservations,
+    promote_next_reservation_for_book,
 )
 from routes.auth import _json_error, login_required, role_required
 
@@ -102,3 +103,16 @@ def fulfill_reservation_endpoint(reservation_id: int):
         status_code = 404 if "not found" in str(exc).lower() else 409
         return _json_error(status_code, "Reservation Error", str(exc))
     return jsonify({"message": "Reservation fulfilled.", "reservation": updated}), 200
+
+
+@reservations_bp.post("/promote/<int:book_id>")
+@role_required("Admin", "Librarian")
+def promote_reservation_endpoint(book_id: int):
+    """Promote the next pending reservation for a book with available copies."""
+    try:
+        promoted = promote_next_reservation_for_book(book_id)
+    except ReservationError as exc:
+        return _json_error(404, "Not Found", str(exc))
+    if promoted is None:
+        return jsonify({"message": "No pending reservation promoted.", "reservation": None}), 200
+    return jsonify({"message": "Reservation promoted to ready.", "reservation": promoted}), 200

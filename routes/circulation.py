@@ -291,3 +291,56 @@ def renew_borrow_endpoint(record_id: int):
 
     updated = conn.execute(f"{_RECORD_SELECT} WHERE br.id = ?;", (record_id,)).fetchone()
     return jsonify({"message": "Borrow renewed.", "record": dict(updated)}), 200
+
+
+@circulation_bp.post("/return-batch")
+@role_required("Admin", "Librarian")
+def batch_return_books_endpoint():
+    """Return multiple active loans atomically after validating every record."""
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return _json_error(400, "Bad Request", "Request body must be a JSON object.")
+    ids = payload.get("record_ids")
+    if not isinstance(ids, list) or not ids or len(ids) > 50:
+        return _json_error(400, "Bad Request", "record_ids must contain 1 to 50 record IDs.")
+    if any(isinstance(value, bool) or not isinstance(value, int) or value <= 0 for value in ids):
+        return _json_error(400, "Bad Request", "Every record ID must be a positive integer.")
+    if len(set(ids)) != len(ids):
+        return _json_error(400, "Bad Request", "Duplicate record IDs are not allowed.")
+
+    conn = get_db()
+    placeholders = ",".join("?" for _ in ids)
+    records = conn.execute(
+        f"SELECT id, book_id, status FROM borrow_records WHERE id IN ({placeholders});",
+        ids,
+    ).fetchall()
+    found = {int(row["id"]): row for row in records}
+    missing = [record_id for record_id in ids if record_id not in found]
+    inactive = [record_id for record_id in ids if record_id in found and found[record_id]["status"] == "returned"]
+    if missing or inactive:
+        return _json_error(
+            409, "Conflict",
+            {"missing_record_ids": missing, "already_returned_ids": inactive,
+             "message": "No records were changed; resolve the listed records and retry."},
+        )
+
+    returned_at = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+    try:
+        conn.execute("BEGIN IMMEDIATE;")
+        for record_id in ids:
+            book_id = int(found[record_id]["book_id"])
+            conn.execute(
+                "UPDATE borrow_records SET status = 'returned', returned_at = ? WHERE id = ?;",
+                (returned_at, record_id),
+            )
+            conn.execute(
+                "UPDATE books SET available_copies = MIN(total_copies, available_copies + 1) WHERE id = ?;",
+                (book_id,),
+            )
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+
+    return jsonify({"message": "Books returned.", "returned_count": len(ids),
+                    "record_ids": ids, "returned_at": returned_at}), 200

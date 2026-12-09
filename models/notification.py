@@ -87,14 +87,31 @@ def list_user_notifications(
     user_id: int,
     *,
     unread_only: bool = False,
+    limit: int | None = None,
+    before_id: int | None = None,
     db_path: str | Path | None = None,
 ) -> list[dict[str, Any]]:
-    """Return notifications for the given user ordered newest first."""
-    where_sql = "WHERE user_id = ? AND is_read = 0" if unread_only else "WHERE user_id = ?"
+    """Return a newest-first notification page, optionally before a notification ID."""
+    clauses = ["user_id = ?"]
+    params: list[Any] = [user_id]
+    if unread_only:
+        clauses.append("is_read = 0")
+    if before_id is not None:
+        if isinstance(before_id, bool) or not isinstance(before_id, int) or before_id <= 0:
+            raise ValueError("before_id must be a positive integer.")
+        clauses.append("id < ?")
+        params.append(before_id)
+    where_sql = " AND ".join(clauses)
+    limit_sql = ""
+    if limit is not None:
+        if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1 or limit > 100:
+            raise ValueError("limit must be between 1 and 100.")
+        limit_sql = " LIMIT ?"
+        params.append(limit)
     with _managed_connection(db_path=db_path, write=False) as conn:
         rows = conn.execute(
-            f"SELECT * FROM notifications {where_sql} ORDER BY id DESC;",
-            (user_id,),
+            f"SELECT * FROM notifications WHERE {where_sql} ORDER BY id DESC{limit_sql};",
+            params,
         ).fetchall()
         return [_row_to_dict(row) for row in rows]
 

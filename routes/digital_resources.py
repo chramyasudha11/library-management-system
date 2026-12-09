@@ -1,7 +1,7 @@
 from urllib.parse import urlparse
 from flask import Blueprint,g,jsonify,request
 from database.db import get_db
-from routes.auth import _json_error,role_required
+from routes.auth import _json_error,login_required,role_required
 digital_bp=Blueprint("digital_resources",__name__,url_prefix="/api/digital-resources")
 TYPES=("ebook","journal","research_paper","audio","video","reference","other")
 
@@ -36,11 +36,11 @@ def create_resource():
  return jsonify({"resource_id":cur.lastrowid,"message":"Digital resource added."}),201
 
 @digital_bp.get("/<int:resource_id>")
+@login_required
 def access_resource(resource_id):
  c=get_db();row=c.execute("SELECT id,title,creator,resource_type,description,access_url,category_id FROM digital_resources WHERE id=? AND is_active=1",(resource_id,)).fetchone()
  if not row:return _json_error(404,"Not Found","Digital resource not found.")
- if g.get("current_user") is not None:
-  c.execute("INSERT INTO digital_resource_access(resource_id,user_id) VALUES(?,?)",(resource_id,g.current_user["id"]));c.commit()
+ c.execute("INSERT INTO digital_resource_access(resource_id,user_id) VALUES(?,?)",(resource_id,g.current_user["id"]));c.commit()
  return jsonify({"resource":dict(row)}),200
 
 @digital_bp.patch("/<int:resource_id>/status")

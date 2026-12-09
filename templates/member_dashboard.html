@@ -51,7 +51,10 @@
         <div class="card border-0 shadow-sm">
             <div class="card-body">
                 <div class="d-flex justify-content-between align-items-center mb-2">
-                    <h2 class="h5 mb-0">Notifications</h2>
+                    <div class="d-flex align-items-center gap-2">
+                        <h2 class="h5 mb-0">Notifications</h2>
+                        <span id="member-unread-count" class="badge rounded-pill text-bg-primary d-none" aria-live="polite">0 unread</span>
+                    </div>
                     <button id="mark-all-read-btn" type="button" class="btn btn-link btn-sm p-0">Mark all read</button>
                 </div>
                 <div id="member-notifications-list" class="small text-muted">Loading...</div>

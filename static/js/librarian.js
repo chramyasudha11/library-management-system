@@ -3,6 +3,9 @@ document.addEventListener("DOMContentLoaded", () => {
     const booksBody = document.getElementById("lib-books-tbody");
     const circBody = document.getElementById("circulation-tbody");
     const searchInput = document.getElementById("lib-book-search");
+    const finesBody = document.getElementById("staff-fines-tbody");
+    const fineFilter = document.getElementById("fine-status-filter");
+    const fineSummary = document.getElementById("fine-summary");
 
     function showAlert(msg, type = "success") {
         alertBox.className = `alert alert-${type}`;
@@ -42,6 +45,36 @@ document.addEventListener("DOMContentLoaded", () => {
             </tr>`
             )
             .join("");
+    }
+
+    async function loadFines() {
+        const status = fineFilter.value;
+        const url = status ? `/api/fines?status=${encodeURIComponent(status)}` : "/api/fines";
+        const resp = await fetch(url);
+        if (!resp.ok) {
+            finesBody.innerHTML = '<tr><td colspan="6" class="text-danger text-center">Fine records unavailable.</td></tr>';
+            fineSummary.textContent = "";
+            return;
+        }
+        const { fines } = await resp.json();
+        const outstanding = fines.filter((fine) => fine.status === "unpaid")
+            .reduce((sum, fine) => sum + Number(fine.amount || 0), 0);
+        fineSummary.textContent = `${fines.length} record(s) · Outstanding in this view: ₹${outstanding.toFixed(2)}`;
+        if (!fines.length) {
+            finesBody.innerHTML = '<tr><td colspan="6" class="text-muted text-center">No fines match this status.</td></tr>';
+            return;
+        }
+        finesBody.innerHTML = fines.map((fine) => {
+            const open = fine.status === "unpaid";
+            return `<tr>
+                <td>${esc(fine.user_name || fine.user_email || "Member")}</td>
+                <td>${esc(fine.book_title || "—")}</td>
+                <td>${fine.days_overdue}</td>
+                <td>₹${Number(fine.amount).toFixed(2)}</td>
+                <td><span class="badge text-bg-secondary">${esc(fine.status)}</span></td>
+                <td>${open ? `<button class="btn btn-sm btn-outline-success fine-action-btn me-1" data-action="pay" data-id="${fine.id}">Paid</button><button class="btn btn-sm btn-outline-warning fine-action-btn" data-action="waive" data-id="${fine.id}">Waive</button>` : '<span class="text-muted">Resolved</span>'}</td>
+            </tr>`;
+        }).join("");
     }
 
     async function loadCirculation() {
@@ -138,7 +171,7 @@ document.addEventListener("DOMContentLoaded", () => {
         if (!resp.ok) return showAlert(data.message || "Failed to issue book.", "danger");
         e.target.reset();
         showAlert(`Issued "${data.record.book_title}" to ${data.record.user_name}.`);
-        Promise.all([loadBooks(), loadCirculation()]);
+        Promise.all([loadBooks(), loadCirculation(), loadFines()]);
     });
 
     document.getElementById("generate-reminders-btn").addEventListener("click", async (event) => {
@@ -173,8 +206,31 @@ document.addEventListener("DOMContentLoaded", () => {
         Promise.all([loadBooks(), loadCirculation()]);
     });
 
+    finesBody.addEventListener("click", async (event) => {
+        const btn = event.target.closest(".fine-action-btn");
+        if (!btn) return;
+        const action = btn.dataset.action;
+        const notes = window.prompt(action === "pay" ? "Optional payment note:" : "Reason for waiving this fine:");
+        if (notes === null) return;
+        btn.disabled = true;
+        const resp = await fetch(`/api/fines/${btn.dataset.id}/${action}`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ notes }),
+        });
+        const data = await resp.json();
+        if (!resp.ok) {
+            btn.disabled = false;
+            return showAlert(data.message || "Fine update failed.", "danger");
+        }
+        showAlert(action === "pay" ? "Fine marked as paid." : "Fine waived.");
+        await loadFines();
+    });
+
+    fineFilter.addEventListener("change", loadFines);
+    document.getElementById("fine-refresh-btn").addEventListener("click", loadFines);
     searchInput.addEventListener("input", loadBooks);
-    document.getElementById("lib-refresh-btn").addEventListener("click", () => Promise.all([loadBooks(), loadCirculation()]));
+    document.getElementById("lib-refresh-btn").addEventListener("click", () => Promise.all([loadBooks(), loadCirculation(), loadFines()]));
 
     Promise.all([loadBooks(), loadCirculation()]);
 });

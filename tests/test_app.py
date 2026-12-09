@@ -106,3 +106,26 @@ def test_parse_debug_flag():
     assert parse_debug_flag("false") is False
     assert parse_debug_flag("1") is True
     assert parse_debug_flag("true") is True
+
+
+def test_health_route_returns_service_unavailable_when_database_fails(monkeypatch, tmp_path):
+    from database.db import DatabaseError
+
+    db_file = tmp_path / "health_failure.db"
+    app = create_app({"TESTING": True, "DATABASE_PATH": str(db_file)})
+
+    def unavailable_database():
+        raise DatabaseError("private database connection detail")
+
+    monkeypatch.setattr("app.check_db_connection", unavailable_database)
+
+    with app.test_client() as test_client:
+        response = test_client.get("/health")
+
+    assert response.status_code == 503
+    assert response.is_json
+    payload = response.get_json()
+    assert payload["status"] == "error"
+    assert payload["database"] == "unavailable"
+    assert payload["service"] == "library-management-system"
+    assert "private database connection detail" not in response.get_data(as_text=True)

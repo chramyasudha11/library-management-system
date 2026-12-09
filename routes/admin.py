@@ -297,14 +297,29 @@ def admin_circulation_trends():
     end_date = date(today.year, today.month, monthrange(today.year, today.month)[1]).isoformat()
     rows = get_db().execute(
         """
-        SELECT substr(borrowed_at, 1, 7) AS month,
-               COUNT(*) AS issued_count,
-               SUM(CASE WHEN returned_at IS NOT NULL
-                         AND substr(returned_at, 1, 10) BETWEEN ? AND ?
-                        THEN 1 ELSE 0 END) AS returned_count
-        FROM borrow_records
-        WHERE substr(borrowed_at, 1, 10) BETWEEN ? AND ?
-        GROUP BY substr(borrowed_at, 1, 7);
+        WITH monthly_issues AS (
+            SELECT substr(borrowed_at, 1, 7) AS month, COUNT(*) AS total
+            FROM borrow_records
+            WHERE substr(borrowed_at, 1, 10) BETWEEN ? AND ?
+            GROUP BY substr(borrowed_at, 1, 7)
+        ),
+        monthly_returns AS (
+            SELECT substr(returned_at, 1, 7) AS month, COUNT(*) AS total
+            FROM borrow_records
+            WHERE returned_at IS NOT NULL
+              AND substr(returned_at, 1, 10) BETWEEN ? AND ?
+            GROUP BY substr(returned_at, 1, 7)
+        )
+        SELECT m.month,
+               COALESCE(i.total, 0) AS issued_count,
+               COALESCE(r.total, 0) AS returned_count
+        FROM (
+            SELECT month FROM monthly_issues
+            UNION
+            SELECT month FROM monthly_returns
+        ) m
+        LEFT JOIN monthly_issues i ON i.month = m.month
+        LEFT JOIN monthly_returns r ON r.month = m.month;
         """,
         (start_date, end_date, start_date, end_date),
     ).fetchall()
@@ -315,7 +330,7 @@ def admin_circulation_trends():
         "months": [
             {"month": month,
              "issued": int(by_month[month]["issued_count"]) if month in by_month else 0,
-             "returned": int(by_month[month]["returned_count"] or 0) if month in by_month else 0}
+             "returned": int(by_month[month]["returned_count"]) if month in by_month else 0}
             for month in months
         ],
     }), 200

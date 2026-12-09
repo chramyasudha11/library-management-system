@@ -31,6 +31,7 @@ from routes.notifications import notifications_bp
 from routes.reports import reports_bp
 from routes.librarian import librarian_bp
 from routes.member import member_bp
+from security_middleware import init_security_middleware
 
 
 def _wants_json_response() -> bool:
@@ -122,6 +123,7 @@ def create_app(
     app.register_blueprint(reports_bp)
     app.register_blueprint(librarian_bp)
     app.register_blueprint(member_bp)
+    init_security_middleware(app)
 
     if not app.logger.handlers:
         logging.basicConfig(

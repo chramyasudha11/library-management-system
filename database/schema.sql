@@ -130,6 +130,31 @@ CREATE TABLE IF NOT EXISTS fines (
         ON UPDATE CASCADE
 );
 
+-- Notifications table
+CREATE TABLE IF NOT EXISTS notifications (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    title TEXT NOT NULL,
+    message TEXT NOT NULL,
+    category TEXT NOT NULL DEFAULT 'system'
+        CHECK (
+            category IN (
+                'due_soon',
+                'overdue',
+                'fine',
+                'reservation',
+                'system'
+            )
+        ),
+    is_read INTEGER NOT NULL DEFAULT 0
+        CHECK (is_read IN (0, 1)),
+    created_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP),
+    FOREIGN KEY (user_id)
+        REFERENCES users (id)
+        ON DELETE CASCADE
+        ON UPDATE CASCADE
+);
+
 -- Books indexes
 CREATE INDEX IF NOT EXISTS idx_books_title
 ON books (title);
@@ -166,3 +191,10 @@ ON fines (user_id);
 
 CREATE INDEX IF NOT EXISTS idx_fines_status
 ON fines (status);
+
+-- Notifications indexes
+CREATE INDEX IF NOT EXISTS idx_notifications_user_id
+ON notifications (user_id);
+
+CREATE INDEX IF NOT EXISTS idx_notifications_is_read
+ON notifications (is_read);

@@ -26,6 +26,7 @@ from routes.books import books_bp
 from routes.circulation import circulation_bp
 from routes.fines import fines_bp
 from routes.reservations import reservations_bp
+from routes.notifications import notifications_bp
 from routes.librarian import librarian_bp
 from routes.member import member_bp
 
@@ -114,6 +115,7 @@ def create_app(
     app.register_blueprint(circulation_bp)
     app.register_blueprint(fines_bp)
     app.register_blueprint(reservations_bp)
+    app.register_blueprint(notifications_bp)
     app.register_blueprint(librarian_bp)
     app.register_blueprint(member_bp)
 

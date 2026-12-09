@@ -213,3 +213,19 @@ ON notifications (user_id);
 
 CREATE INDEX IF NOT EXISTS idx_notifications_is_read
 ON notifications (is_read);
+
+
+CREATE TABLE IF NOT EXISTS privacy_requests (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ user_id INTEGER NOT NULL,
+ request_type TEXT NOT NULL CHECK(request_type IN ('account_closure','data_correction')),
+ details TEXT,
+ status TEXT NOT NULL DEFAULT 'submitted' CHECK(status IN ('submitted','under_review','completed','rejected')),
+ reviewed_by INTEGER,
+ staff_note TEXT,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE,
+ FOREIGN KEY(reviewed_by) REFERENCES users(id) ON DELETE SET NULL
+);
+CREATE INDEX IF NOT EXISTS idx_privacy_requests_status ON privacy_requests(status,created_at);

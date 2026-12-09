@@ -68,7 +68,8 @@ def test_circulation_issue_return_overdue_and_rbac(setup_app):
     # Overdue endpoint syncs and returns overdue record
     overdue_res = client.get("/api/circulation/overdue")
     assert overdue_res.status_code == 200
-    assert overdue_res.get_json()["updated"] == 1
+    # The preceding records query already synchronized the overdue status.
+    assert overdue_res.get_json()["updated"] == 0
     assert len(overdue_res.get_json()["records"]) == 1
 
     # Member sees their own borrow

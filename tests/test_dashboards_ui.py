@@ -34,6 +34,8 @@ def test_librarian_and_member_dashboards_render(client):
     assert lib_page.status_code == 200
     assert b"Library Operations" in lib_page.data
     assert b"Catalog Inventory" in lib_page.data
+    assert b"circulation-search" in lib_page.data
+    assert b"circulation-status-filter" in lib_page.data
 
     _login(client, "mem@example.com")
     mem_page = client.get("/member")

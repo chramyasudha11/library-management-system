@@ -97,3 +97,24 @@ def waive_fine_endpoint(fine_id: int):
         status_code = 404 if "not found" in str(exc).lower() else 409
         return _json_error(status_code, "Fine Error", str(exc))
     return jsonify({"message": "Fine waived.", "fine": fine}), 200
+
+
+@fines_bp.get("/my/statement")
+@login_required
+def my_fine_statement():
+    """Return a status-grouped fine statement for the authenticated user."""
+    fines = list_fines(user_id=g.current_user["id"])
+    totals = {
+        status: {
+            "count": sum(1 for fine in fines if fine["status"] == status),
+            "amount": round(sum(float(fine["amount"]) for fine in fines if fine["status"] == status), 2),
+        }
+        for status in ("unpaid", "paid", "waived")
+    }
+    return jsonify({
+        "currency": current_app.config.get("CURRENCY", "INR"),
+        "fine_count": len(fines),
+        "totals": totals,
+        "outstanding_amount": totals["unpaid"]["amount"],
+        "recent_fines": fines[:10],
+    }), 200

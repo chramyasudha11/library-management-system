@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from flask import Blueprint, g, jsonify, request
 
+from database.db import get_db
+
 from models.notification import (
     generate_due_and_overdue_notifications,
     list_user_notifications,
@@ -19,9 +21,38 @@ notifications_bp = Blueprint("notifications", __name__, url_prefix="/api/notific
 def get_my_notifications():
     """Return notifications and unread count for the authenticated user."""
     unread_only = (request.args.get("unread_only") or "").strip().lower() in {"1", "true", "yes"}
-    items = list_user_notifications(g.current_user["id"], unread_only=unread_only)
-    unread_count = sum(1 for item in items if not item["is_read"]) if not unread_only else len(items)
-    return jsonify({"notifications": items, "unread_count": unread_count}), 200
+    raw_limit = (request.args.get("limit") or "20").strip()
+    raw_before = (request.args.get("before_id") or "").strip()
+    try:
+        limit = int(raw_limit)
+        before_id = int(raw_before) if raw_before else None
+        if limit < 1 or limit > 100:
+            raise ValueError("limit must be between 1 and 100.")
+        if before_id is not None and before_id < 1:
+            raise ValueError("before_id must be a positive integer.")
+        items = list_user_notifications(
+            g.current_user["id"],
+            unread_only=unread_only,
+            limit=limit + 1,
+            before_id=before_id,
+        )
+    except ValueError as exc:
+        return _json_error(400, "Bad Request", str(exc))
+
+    has_more = len(items) > limit
+    items = items[:limit]
+    conn = get_db()
+    unread_count = conn.execute(
+        "SELECT COUNT(*) AS total FROM notifications WHERE user_id = ? AND is_read = 0;",
+        (g.current_user["id"],),
+    ).fetchone()["total"]
+    next_cursor = items[-1]["id"] if has_more and items else None
+    return jsonify({
+        "notifications": items,
+        "unread_count": int(unread_count),
+        "has_more": has_more,
+        "next_cursor": next_cursor,
+    }), 200
 
 
 @notifications_bp.post("/<int:notification_id>/read")

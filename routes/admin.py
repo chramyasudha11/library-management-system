@@ -254,6 +254,7 @@ def db_integrity_endpoint():
 def get_audit_logs_endpoint():
     """Return recent audit log entries (Admin only)."""
     action = (request.args.get("action") or "").strip() or None
+    target_type = (request.args.get("target_type") or "").strip() or None
     raw_limit = (request.args.get("limit") or "100").strip()
 
     try:
@@ -270,6 +271,6 @@ def get_audit_logs_endpoint():
             "limit must be between 1 and 500.",
         )
 
-    logs = list_audit_logs(action=action, limit=limit)
+    logs = list_audit_logs(action=action, target_type=target_type, limit=limit)
 
     return jsonify({"audit_logs": logs}), 200

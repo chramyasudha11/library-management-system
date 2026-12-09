@@ -74,6 +74,7 @@ def record_audit_event(
 def list_audit_logs(
     *,
     action: str | None = None,
+    target_type: str | None = None,
     limit: int = 100,
     db_path: str | Path | None = None,
 ) -> list[dict[str, Any]]:
@@ -83,6 +84,9 @@ def list_audit_logs(
     if action is not None and action.strip():
         clauses.append("al.action = ?")
         params.append(action.strip())
+    if target_type is not None and target_type.strip():
+        clauses.append("al.target_type = ?")
+        params.append(target_type.strip())
 
     where_sql = f" WHERE {' AND '.join(clauses)}" if clauses else ""
     params.append(limit)

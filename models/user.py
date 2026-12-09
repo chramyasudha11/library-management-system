@@ -193,6 +193,7 @@ def get_all_users(
     role: str | None = None,
     active_only: bool = False,
     db_path: str | Path | None = None,
+    is_active: bool | None = None,
 ) -> list[dict[str, Any]]:
     """Retrieve users, optionally filtered by role and/or active status."""
     clauses: list[str] = []
@@ -202,7 +203,10 @@ def get_all_users(
         clauses.append("role = ?")
         params.append(_validate_role(role))
 
-    if active_only:
+    if is_active is not None:
+        clauses.append("is_active = ?")
+        params.append(1 if is_active else 0)
+    elif active_only:
         clauses.append("is_active = 1")
 
     where_sql = f" WHERE {' AND '.join(clauses)}" if clauses else ""

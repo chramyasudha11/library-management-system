@@ -41,17 +41,17 @@ def admin_status():
 def list_users_endpoint():
     """List all users, optionally filtered by role and/or active_only."""
     role = (request.args.get("role") or "").strip() or None
-    active_only = (
-        (request.args.get("active_only") or "").strip().lower()
-        in {"1", "true", "yes"}
-    )
+    raw_active = (request.args.get("active_only") or "").strip().lower()
+    if raw_active and raw_active not in {"1", "true", "yes", "0", "false", "no"}:
+        return _json_error(400, "Bad Request", "active_only must be a boolean.")
+    active_filter = None if not raw_active else raw_active in {"1", "true", "yes"}
 
     if role is not None and role not in VALID_ROLES:
         return _json_error(
             400, "Bad Request", f"Invalid role filter: {role}."
         )
 
-    users = get_all_users(role=role, active_only=active_only)
+    users = get_all_users(role=role, is_active=active_filter)
 
     return jsonify(
         {"users": [serialize_user(u) for u in users]}

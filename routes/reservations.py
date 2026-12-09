@@ -58,7 +58,10 @@ def create_reservation_endpoint():
 def my_reservations_endpoint():
     """List the authenticated user's reservations."""
     expire_reservations()
-    items = list_reservations(user_id=g.current_user["id"])
+    status = (request.args.get("status") or "").strip() or None
+    if status is not None and status not in VALID_RESERVATION_STATUSES:
+        return _json_error(400, "Bad Request", "Invalid reservation status filter.")
+    items = list_reservations(user_id=g.current_user["id"], status=status)
     return jsonify({"reservations": items}), 200
 
 

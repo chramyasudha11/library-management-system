@@ -51,6 +51,13 @@ def test_reservation_lifecycle_and_rbac(setup_app):
     r1_id = res1.get_json()["reservation"]["id"]
     assert res1.get_json()["reservation"]["status"] == "pending"
 
+    # Member can filter their own reservations by status.
+    mine_pending = client.get("/api/reservations/my?status=pending")
+    assert mine_pending.status_code == 200
+    assert len(mine_pending.get_json()["reservations"]) == 1
+    assert mine_pending.get_json()["reservations"][0]["id"] == res1.get_json()["reservation"]["id"]
+    assert client.get("/api/reservations/my?status=invalid").status_code == 400
+
     # Duplicate reservation rejected with 409
     assert client.post("/api/reservations", json={"book_id": b1}).status_code == 409
 

@@ -33,10 +33,10 @@ def test_bulk_csv_book_import_with_row_level_errors(client):
 
     _login(client, "lib@example.com")
     csv_data = (
-        "title,author,isbn,category,total_copies\\n"
-        "The Pragmatic Programmer,Andrew Hunt,9780201616224,Software,3\\n"
-        "Duplicate ISBN,Another Author,9780201616224,Software,2\\n"
-        "Missing Author,,9780132350884,Software,1\\n"
+        "title,author,isbn,category,total_copies\n"
+        "The Pragmatic Programmer,Andrew Hunt,9780201616224,Software,3\n"
+        "Duplicate ISBN,Another Author,9780201616224,Software,2\n"
+        "Missing Author,,9780132350884,Software,1\n"
     )
     response = client.post(
         "/api/books/import",
@@ -55,7 +55,7 @@ def test_bulk_csv_import_requires_template_headers(client):
     from io import BytesIO
     response = client.post(
         "/api/books/import",
-        data={"file": (BytesIO(b"name,writer\\nBook,Author"), "bad.csv")},
+        data={"file": (BytesIO(b"name,writer\nBook,Author"), "bad.csv")},
         content_type="multipart/form-data",
     )
     assert response.status_code == 400

@@ -213,3 +213,18 @@ ON notifications (user_id);
 
 CREATE INDEX IF NOT EXISTS idx_notifications_is_read
 ON notifications (is_read);
+
+
+CREATE TABLE IF NOT EXISTS book_reviews (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ book_id INTEGER NOT NULL,
+ user_id INTEGER NOT NULL,
+ rating INTEGER NOT NULL CHECK(rating BETWEEN 1 AND 5),
+ review TEXT,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ UNIQUE(book_id,user_id),
+ FOREIGN KEY(book_id) REFERENCES books(id) ON DELETE CASCADE,
+ FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_book_reviews_book ON book_reviews(book_id);

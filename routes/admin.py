@@ -273,3 +273,49 @@ def get_audit_logs_endpoint():
     logs = list_audit_logs(action=action, limit=limit)
 
     return jsonify({"audit_logs": logs}), 200
+
+
+@admin_bp.get("/circulation-trends")
+@admin_required
+def admin_circulation_trends():
+    """Return issued and returned circulation totals for the last 12 months."""
+    from datetime import date
+    from calendar import monthrange
+
+    today = date.today()
+    first_month = date(today.year - (1 if today.month == 1 else 0),
+                       12 if today.month == 1 else today.month - 1, 1)
+    months = []
+    cursor = first_month
+    for _ in range(12):
+        months.append(cursor.strftime("%Y-%m"))
+        year = cursor.year + (1 if cursor.month == 12 else 0)
+        month = 1 if cursor.month == 12 else cursor.month + 1
+        cursor = date(year, month, 1)
+
+    start_date = first_month.isoformat()
+    end_date = date(today.year, today.month, monthrange(today.year, today.month)[1]).isoformat()
+    rows = get_db().execute(
+        """
+        SELECT substr(borrowed_at, 1, 7) AS month,
+               COUNT(*) AS issued_count,
+               SUM(CASE WHEN returned_at IS NOT NULL
+                         AND substr(returned_at, 1, 10) BETWEEN ? AND ?
+                        THEN 1 ELSE 0 END) AS returned_count
+        FROM borrow_records
+        WHERE substr(borrowed_at, 1, 10) BETWEEN ? AND ?
+        GROUP BY substr(borrowed_at, 1, 7);
+        """,
+        (start_date, end_date, start_date, end_date),
+    ).fetchall()
+    by_month = {row["month"]: row for row in rows}
+    return jsonify({
+        "start_month": first_month.strftime("%Y-%m"),
+        "end_month": today.strftime("%Y-%m"),
+        "months": [
+            {"month": month,
+             "issued": int(by_month[month]["issued_count"]) if month in by_month else 0,
+             "returned": int(by_month[month]["returned_count"] or 0) if month in by_month else 0}
+            for month in months
+        ],
+    }), 200

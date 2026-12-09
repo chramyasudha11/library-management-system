@@ -1,8 +1,17 @@
 from __future__ import annotations
 
-from flask import Blueprint, g, jsonify
+from flask import Blueprint, g, jsonify, request
 
-from routes.auth import admin_required, serialize_user
+from database.db import get_db
+from models.user import (
+    VALID_ROLES,
+    DuplicateEmailError,
+    create_user,
+    get_all_users,
+    get_user_by_id,
+    update_user,
+)
+from routes.auth import _json_error, admin_required, serialize_user
 
 
 admin_bp = Blueprint("admin", __name__, url_prefix="/api/admin")
@@ -18,6 +27,131 @@ def admin_status():
                 "status": "ok",
                 "message": "Admin access verified.",
                 "admin": serialize_user(g.current_user),
+            }
+        ),
+        200,
+    )
+
+
+@admin_bp.get("/users")
+@admin_required
+def list_users_endpoint():
+    """List all users, optionally filtered by role and/or active_only."""
+    role = (request.args.get("role") or "").strip() or None
+    active_only = (request.args.get("active_only") or "").strip().lower() in {"1", "true", "yes"}
+    if role is not None and role not in VALID_ROLES:
+        return _json_error(400, "Bad Request", f"Invalid role filter: {role}.")
+    users = get_all_users(role=role, active_only=active_only)
+    return jsonify({"users": [serialize_user(u) for u in users]}), 200
+
+
+@admin_bp.post("/users")
+@admin_required
+def create_user_endpoint():
+    """Create a user account with an explicit role (Admin only)."""
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return _json_error(400, "Bad Request", "Request body must be a JSON object.")
+
+    full_name = payload.get("full_name")
+    email = payload.get("email")
+    password = payload.get("password")
+    role = payload.get("role", "Member")
+    is_active = payload.get("is_active", True)
+
+    try:
+        created = create_user(
+            full_name=full_name,
+            email=email,
+            password=password,
+            role=role,
+            is_active=is_active,
+        )
+    except DuplicateEmailError:
+        return _json_error(409, "Conflict", "A user with this email already exists.")
+    except ValueError as exc:
+        return _json_error(400, "Bad Request", str(exc))
+
+    return jsonify({"message": "User created.", "user": serialize_user(created)}), 201
+
+
+@admin_bp.patch("/users/<int:user_id>")
+@admin_required
+def update_user_endpoint(user_id: int):
+    """Update user role, active status, or full_name (Admin only)."""
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict) or not payload:
+        return _json_error(400, "Bad Request", "Request body must be a non-empty JSON object.")
+
+    existing = get_user_by_id(user_id)
+    if existing is None:
+        return _json_error(404, "Not Found", "User not found.")
+
+    if user_id == g.current_user["id"]:
+        if payload.get("is_active") is False:
+            return _json_error(400, "Bad Request", "Administrators cannot deactivate their own account.")
+        if "role" in payload and payload["role"] != "Admin":
+            return _json_error(400, "Bad Request", "Administrators cannot demote their own role.")
+
+    try:
+        updated = update_user(
+            user_id,
+            full_name=payload.get("full_name"),
+            role=payload.get("role"),
+            is_active=payload.get("is_active"),
+        )
+    except ValueError as exc:
+        return _json_error(400, "Bad Request", str(exc))
+
+    return jsonify({"message": "User updated.", "user": serialize_user(updated)}), 200
+
+
+@admin_bp.get("/stats")
+@admin_required
+def admin_stats():
+    """Return system-wide user, catalog, and circulation statistics."""
+    conn = get_db()
+    user_rows = conn.execute(
+        "SELECT role, COUNT(*) AS cnt FROM users GROUP BY role;"
+    ).fetchall()
+    users_by_role = {row["role"]: int(row["cnt"]) for row in user_rows}
+
+    book_row = conn.execute(
+        """
+        SELECT
+            COUNT(*) AS total_titles,
+            COALESCE(SUM(total_copies), 0) AS total_copies,
+            COALESCE(SUM(available_copies), 0) AS available_copies
+        FROM books;
+        """
+    ).fetchone()
+    borrow_row = conn.execute(
+        """
+        SELECT
+            SUM(CASE WHEN status = 'borrowed' THEN 1 ELSE 0 END) AS active_borrows,
+            SUM(CASE WHEN status = 'overdue' THEN 1 ELSE 0 END) AS overdue_borrows,
+            SUM(CASE WHEN status = 'returned' THEN 1 ELSE 0 END) AS returned_borrows
+        FROM borrow_records;
+        """
+    ).fetchone()
+
+    return (
+        jsonify(
+            {
+                "users": {
+                    "total": sum(users_by_role.values()),
+                    "by_role": users_by_role,
+                },
+                "books": {
+                    "total_titles": int(book_row["total_titles"]),
+                    "total_copies": int(book_row["total_copies"]),
+                    "available_copies": int(book_row["available_copies"]),
+                },
+                "circulation": {
+                    "active_borrows": int(borrow_row["active_borrows"] or 0),
+                    "overdue_borrows": int(borrow_row["overdue_borrows"] or 0),
+                    "returned_borrows": int(borrow_row["returned_borrows"] or 0),
+                },
             }
         ),
         200,

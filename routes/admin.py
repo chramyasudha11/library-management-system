@@ -274,3 +274,64 @@ def get_audit_logs_endpoint():
     logs = list_audit_logs(action=action, target_type=target_type, limit=limit)
 
     return jsonify({"audit_logs": logs}), 200
+
+
+@admin_bp.get("/circulation-trends")
+@admin_required
+def admin_circulation_trends():
+    """Return issued and returned circulation totals for the last 12 months."""
+    from datetime import date
+    from calendar import monthrange
+
+    today = date.today()
+    first_month = date(today.year - (1 if today.month == 1 else 0),
+                       12 if today.month == 1 else today.month - 1, 1)
+    months = []
+    cursor = first_month
+    for _ in range(12):
+        months.append(cursor.strftime("%Y-%m"))
+        year = cursor.year + (1 if cursor.month == 12 else 0)
+        month = 1 if cursor.month == 12 else cursor.month + 1
+        cursor = date(year, month, 1)
+
+    start_date = first_month.isoformat()
+    end_date = date(today.year, today.month, monthrange(today.year, today.month)[1]).isoformat()
+    rows = get_db().execute(
+        """
+        WITH monthly_issues AS (
+            SELECT substr(borrowed_at, 1, 7) AS month, COUNT(*) AS total
+            FROM borrow_records
+            WHERE substr(borrowed_at, 1, 10) BETWEEN ? AND ?
+            GROUP BY substr(borrowed_at, 1, 7)
+        ),
+        monthly_returns AS (
+            SELECT substr(returned_at, 1, 7) AS month, COUNT(*) AS total
+            FROM borrow_records
+            WHERE returned_at IS NOT NULL
+              AND substr(returned_at, 1, 10) BETWEEN ? AND ?
+            GROUP BY substr(returned_at, 1, 7)
+        )
+        SELECT m.month,
+               COALESCE(i.total, 0) AS issued_count,
+               COALESCE(r.total, 0) AS returned_count
+        FROM (
+            SELECT month FROM monthly_issues
+            UNION
+            SELECT month FROM monthly_returns
+        ) m
+        LEFT JOIN monthly_issues i ON i.month = m.month
+        LEFT JOIN monthly_returns r ON r.month = m.month;
+        """,
+        (start_date, end_date, start_date, end_date),
+    ).fetchall()
+    by_month = {row["month"]: row for row in rows}
+    return jsonify({
+        "start_month": first_month.strftime("%Y-%m"),
+        "end_month": today.strftime("%Y-%m"),
+        "months": [
+            {"month": month,
+             "issued": int(by_month[month]["issued_count"]) if month in by_month else 0,
+             "returned": int(by_month[month]["returned_count"]) if month in by_month else 0}
+            for month in months
+        ],
+    }), 200

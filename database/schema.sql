@@ -213,3 +213,24 @@ ON notifications (user_id);
 
 CREATE INDEX IF NOT EXISTS idx_notifications_is_read
 ON notifications (is_read);
+
+
+CREATE TABLE IF NOT EXISTS acquisition_requests (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ requested_by INTEGER NOT NULL,
+ title TEXT NOT NULL,
+ author TEXT NOT NULL,
+ isbn TEXT,
+ quantity INTEGER NOT NULL CHECK(quantity BETWEEN 1 AND 500),
+ estimated_cost REAL NOT NULL DEFAULT 0 CHECK(estimated_cost>=0),
+ supplier TEXT,
+ notes TEXT,
+ status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected','received')),
+ reviewed_by INTEGER,
+ review_note TEXT,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ FOREIGN KEY(requested_by) REFERENCES users(id) ON DELETE RESTRICT,
+ FOREIGN KEY(reviewed_by) REFERENCES users(id) ON DELETE SET NULL
+);
+CREATE INDEX IF NOT EXISTS idx_acquisition_status ON acquisition_requests(status,created_at);

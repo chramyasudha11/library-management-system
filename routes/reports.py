@@ -39,9 +39,10 @@ def summary_report():
     ).fetchone()
     categories = conn.execute(
         """
-        SELECT COALESCE(NULLIF(TRIM(category), ''), 'Uncategorized') AS category, COUNT(*) AS book_count
-        FROM books
-        GROUP BY COALESCE(NULLIF(TRIM(category), ''), 'Uncategorized')
+        SELECT COALESCE(NULLIF(TRIM(c.name), ''), 'Uncategorized') AS category, COUNT(*) AS book_count
+        FROM books b
+        LEFT JOIN categories c ON c.id = b.category_id
+        GROUP BY COALESCE(NULLIF(TRIM(c.name), ''), 'Uncategorized')
         ORDER BY book_count DESC, category ASC;
         """
     ).fetchall()
@@ -87,9 +88,10 @@ def popular_books_report():
             b.id,
             b.title,
             b.author,
-            b.category,
+            c.name AS category,
             COUNT(br.id) AS borrow_count
         FROM books b
+        LEFT JOIN categories c ON c.id = b.category_id
         LEFT JOIN borrow_records br ON br.book_id = b.id
         GROUP BY b.id
         ORDER BY borrow_count DESC, LOWER(b.title) ASC

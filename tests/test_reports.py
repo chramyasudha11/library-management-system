@@ -22,13 +22,14 @@ def setup_app(tmp_path):
         create_user("Librarian", "lib@example.com", password="Password1", role="Librarian")
         member = create_user("Member", "mem@example.com", password="Password1", role="Member")
         conn = get_db()
+        cat_id = conn.execute("INSERT INTO categories (name) VALUES (?);", ("Tech",)).lastrowid
         b1 = conn.execute(
-            "INSERT INTO books (isbn, title, author, category, total_copies, available_copies) VALUES (?, ?, ?, ?, ?, ?);",
-            ("9780132350884", "Clean Code", "Robert C. Martin", "Tech", 3, 2),
+            "INSERT INTO books (isbn, title, author, category_id, total_copies, available_copies) VALUES (?, ?, ?, ?, ?, ?);",
+            ("9780132350884", "Clean Code", "Robert C. Martin", cat_id, 3, 2),
         ).lastrowid
         b2 = conn.execute(
-            "INSERT INTO books (isbn, title, author, category, total_copies, available_copies) VALUES (?, ?, ?, ?, ?, ?);",
-            ("9780201633610", "Design Patterns", "Gamma", "Tech", 2, 2),
+            "INSERT INTO books (isbn, title, author, category_id, total_copies, available_copies) VALUES (?, ?, ?, ?, ?, ?);",
+            ("9780201633610", "Design Patterns", "Gamma", cat_id, 2, 2),
         ).lastrowid
         conn.execute(
             "INSERT INTO borrow_records (user_id, book_id, due_date, status) VALUES (?, ?, ?, 'overdue');",

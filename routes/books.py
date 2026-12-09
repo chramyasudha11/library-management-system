@@ -233,6 +233,7 @@ def import_books_endpoint():
     imported = []
     errors = []
     for row_number, row in enumerate(rows, start=2):
+        conn.execute("SAVEPOINT csv_import_row;")
         try:
             title = _clean_required_str(row.get("title"), "title")
             author = _clean_required_str(row.get("author"), "author")
@@ -253,12 +254,11 @@ def import_books_endpoint():
                 (isbn, title, author, publisher, year, category_id, copies, copies, description),
             )
             imported.append({"row": row_number, "isbn": isbn, "title": title})
+            conn.execute("RELEASE SAVEPOINT csv_import_row;")
         except (ValueError, TypeError, sqlite3.IntegrityError) as exc:
-            conn.rollback()
+            conn.execute("ROLLBACK TO SAVEPOINT csv_import_row;")
+            conn.execute("RELEASE SAVEPOINT csv_import_row;")
             errors.append({"row": row_number, "isbn": (row.get("isbn") or "").strip(), "error": str(exc)})
-            # Persist earlier valid rows while keeping this row isolated.
-            if imported:
-                conn.commit()
     conn.commit()
     return jsonify({"message": "CSV import completed.", "imported_count": len(imported),
                     "error_count": len(errors), "imported": imported, "errors": errors}), 200

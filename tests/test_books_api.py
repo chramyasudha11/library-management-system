@@ -45,6 +45,7 @@ def test_books_crud_rbac_and_search(client):
             "category": "Software",
             "published_year": 2017,
             "total_copies": 4,
+            "description": "Architecture principles for maintainable software",
         },
     )
     assert res1.status_code == 201
@@ -70,6 +71,12 @@ def test_books_crud_rbac_and_search(client):
         },
     )
     assert res2.status_code == 201
+
+    # Search by description text as well as title, author, and ISBN.
+    description_search = client.get("/api/books?q=architecture%20principles")
+    assert description_search.status_code == 200
+    assert description_search.get_json()["total"] == 1
+    assert description_search.get_json()["books"][0]["id"] == book_id
 
     # Search, filter, categories, get by id
     list_res = client.get("/api/books?q=Clean&available_only=true")

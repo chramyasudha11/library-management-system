@@ -78,6 +78,17 @@ def test_books_crud_rbac_and_search(client):
     assert payload["total"] == 1
     assert payload["books"][0]["title"] == "Clean Architecture"
 
+    first_page = client.get("/api/books?per_page=1&page=1").get_json()
+    assert first_page["has_next"] is True
+    assert first_page["has_previous"] is False
+    assert first_page["next_page"] == 2
+    assert first_page["previous_page"] is None
+    second_page = client.get("/api/books?per_page=1&page=2").get_json()
+    assert second_page["has_next"] is False
+    assert second_page["has_previous"] is True
+    assert second_page["next_page"] is None
+    assert second_page["previous_page"] == 1
+
     cat_res = client.get("/api/books/categories")
     assert cat_res.status_code == 200
     assert cat_res.get_json()["categories"] == ["Sci-Fi", "Software"]

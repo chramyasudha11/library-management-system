@@ -5,6 +5,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const notifList = document.getElementById("member-notifications-list");
     const searchInput = document.getElementById("member-catalog-search");
     const unreadBadge = document.getElementById("member-unread-count");
+    const unreadOnly = document.getElementById("unread-notifications-only");
 
     function showAlert(msg, type = "success") {
         alertBox.className = `alert alert-${type}`;
@@ -62,7 +63,8 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     async function loadNotifications() {
-        const resp = await fetch("/api/notifications");
+        const url = unreadOnly.checked ? "/api/notifications?unread_only=true" : "/api/notifications";
+        const resp = await fetch(url);
         if (!resp.ok) {
             notifList.textContent = "Notifications unavailable.";
             return;
@@ -118,6 +120,7 @@ document.addEventListener("DOMContentLoaded", () => {
         await loadNotifications();
     });
 
+    unreadOnly.addEventListener("change", loadNotifications);
     searchInput.addEventListener("input", loadCatalog);
     document.getElementById("member-refresh-btn").addEventListener("click", () => Promise.all([loadCatalog(), loadBorrows(), loadNotifications()]));
 

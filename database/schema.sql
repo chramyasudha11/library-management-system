@@ -481,3 +481,18 @@ CREATE TABLE IF NOT EXISTS reading_list_books (
  FOREIGN KEY(reading_list_id) REFERENCES reading_lists(id) ON DELETE CASCADE,
  FOREIGN KEY(book_id) REFERENCES books(id) ON DELETE CASCADE
 );
+
+
+CREATE TABLE IF NOT EXISTS book_reviews (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ book_id INTEGER NOT NULL,
+ user_id INTEGER NOT NULL,
+ rating INTEGER NOT NULL CHECK(rating BETWEEN 1 AND 5),
+ review TEXT,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ UNIQUE(book_id,user_id),
+ FOREIGN KEY(book_id) REFERENCES books(id) ON DELETE CASCADE,
+ FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_book_reviews_book ON book_reviews(book_id);

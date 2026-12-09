@@ -44,6 +44,7 @@ from routes.renewals import renewals_bp
 from routes.acquisitions import acquisitions_bp
 from routes.membership import membership_bp
 from routes.reading_lists import reading_lists_bp
+from routes.reviews import reviews_bp
 from security_middleware import init_security_middleware
 
 
@@ -149,6 +150,7 @@ def create_app(
     app.register_blueprint(acquisitions_bp)
     app.register_blueprint(membership_bp)
     app.register_blueprint(reading_lists_bp)
+    app.register_blueprint(reviews_bp)
     init_security_middleware(app)
 
     if not app.logger.handlers:

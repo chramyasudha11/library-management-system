@@ -1,3 +1,4 @@
+
 from __future__ import annotations
 
 from datetime import datetime, timezone
@@ -12,6 +13,7 @@ from werkzeug.exceptions import HTTPException
 from config import get_config, parse_debug_flag, parse_port
 from database.db import DatabaseError, check_db_connection, init_db, init_db_app
 from models.user import provision_initial_admin
+
 from routes.admin import admin_bp
 from routes.auth import (
     admin_required,
@@ -22,6 +24,7 @@ from routes.auth import (
 )
 from routes.books import books_bp
 from routes.circulation import circulation_bp
+from routes.fines import fines_bp
 from routes.librarian import librarian_bp
 from routes.member import member_bp
 
@@ -30,10 +33,15 @@ def _wants_json_response() -> bool:
     """Return True when the client prefers JSON over HTML."""
     if request.path.startswith("/health") or request.path.startswith("/api/"):
         return True
-    best = request.accept_mimetypes.best_match(["application/json", "text/html"])
+
+    best = request.accept_mimetypes.best_match(
+        ["application/json", "text/html"]
+    )
+
     return (
         best == "application/json"
-        and request.accept_mimetypes[best] > request.accept_mimetypes["text/html"]
+        and request.accept_mimetypes[best]
+        > request.accept_mimetypes["text/html"]
     )
 
 
@@ -50,6 +58,7 @@ def _error_response(status_code: int, title: str, message: str):
             ),
             status_code,
         )
+
     return (
         render_template(
             "error.html",
@@ -81,10 +90,14 @@ def create_app(
 
     app = Flask(__name__)
     app.config.from_object(config_obj)
+
     if test_config:
         app.config.update(test_config)
+
     config_obj.validate(app.config)
+
     init_db_app(app)
+
     with app.app_context():
         init_db()
         provision_initial_admin(
@@ -93,10 +106,12 @@ def create_app(
             full_name=app.config.get("INITIAL_ADMIN_NAME"),
         )
 
+    # Register all application blueprints.
     app.register_blueprint(auth_bp)
     app.register_blueprint(admin_bp)
     app.register_blueprint(books_bp)
     app.register_blueprint(circulation_bp)
+    app.register_blueprint(fines_bp)
     app.register_blueprint(librarian_bp)
     app.register_blueprint(member_bp)
 
@@ -116,20 +131,25 @@ def create_app(
             "Librarian": url_for("librarian.librarian_operations"),
             "Member": url_for("member_landing"),
         }
+
         return redirect(role_targets.get(role, url_for("home")))
 
     @app.get("/login")
     def login_page():
         user = get_authenticated_user()
+
         if user is not None:
             return _redirect_for_role(user["role"])
+
         return render_template("login.html")
 
     @app.get("/register")
     def register_page():
         user = get_authenticated_user()
+
         if user is not None:
             return _redirect_for_role(user["role"])
+
         return render_template("register.html")
 
     @app.get("/admin")
@@ -156,20 +176,27 @@ def create_app(
     def health_check():
         try:
             db_status = check_db_connection()
+
             return (
                 jsonify(
                     {
                         "status": "ok",
                         "service": app.config["SERVICE_NAME"],
-                        "database": "connected" if db_status["connected"] else "unavailable",
+                        "database": (
+                            "connected"
+                            if db_status["connected"]
+                            else "unavailable"
+                        ),
                         "foreign_keys": db_status["foreign_keys"],
                         "timestamp": datetime.now(timezone.utc).isoformat(),
                     }
                 ),
                 200,
             )
+
         except DatabaseError as exc:
             app.logger.error("Health check database failure: %s", exc)
+
             return (
                 jsonify(
                     {
@@ -201,6 +228,7 @@ def create_app(
     @app.errorhandler(HTTPException)
     def handle_http_exception(error: HTTPException):
         status_code = error.code or 500
+
         return _error_response(
             status_code,
             error.name or "Request Error",
@@ -210,6 +238,7 @@ def create_app(
     @app.errorhandler(Exception)
     def handle_unexpected_error(error: Exception):
         app.logger.exception("Unhandled application error: %s", error)
+
         return _error_response(
             500,
             "Internal Server Error",

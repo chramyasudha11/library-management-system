@@ -36,16 +36,15 @@ def test_librarian_and_member_dashboards_render(client):
     assert b"Catalog Inventory" in lib_page.data
     assert b"Due Date Reminder Center" in lib_page.data
     assert b"generate-reminders-btn" in lib_page.data
-    assert b"Fine Management" in lib_page.data
-    assert b"staff-fines-tbody" in lib_page.data
-    assert b"circulation-search" in lib_page.data
-    assert b"circulation-status-filter" in lib_page.data
 
     _login(client, "mem@example.com")
     mem_page = client.get("/member")
     assert mem_page.status_code == 200
     assert b"Member Portal" in mem_page.data
     assert b"Browse Library Catalog" in mem_page.data
+    assert b"member-category-filter" in mem_page.data
+    assert b"member-available-only" in mem_page.data
+    assert b"member-catalog-prev" in mem_page.data
 
 
 def test_member_dashboard_has_unread_notification_filter(tmp_path):

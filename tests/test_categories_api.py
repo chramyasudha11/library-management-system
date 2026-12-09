@@ -1,0 +1,58 @@
+from __future__ import annotations
+
+import pytest
+
+from app import create_app
+from models.user import create_user
+
+
+@pytest.fixture()
+def client(tmp_path):
+    db_file = tmp_path / "categories_api.db"
+    app = create_app(
+        {
+            "TESTING": True,
+            "DATABASE_PATH": str(db_file),
+            "SQLALCHEMY_DATABASE_URI": f"sqlite:///{db_file.as_posix()}",
+            "SECRET_KEY": "test-secret-key",
+        }
+    )
+    with app.app_context():
+        create_user("Librarian", "lib@example.com", password="Password1", role="Librarian")
+        create_user("Member", "mem@example.com", password="Password1", role="Member")
+    return app.test_client()
+
+
+def _login(client, email: str):
+    resp = client.post("/api/auth/login", json={"email": email, "password": "Password1"})
+    assert resp.status_code == 200
+
+
+def test_categories_crud_and_rbac(client):
+    _login(client, "mem@example.com")
+    assert client.post("/api/categories", json={"name": "Science"}).status_code == 403
+
+    _login(client, "lib@example.com")
+    create_res = client.post(
+        "/api/categories",
+        json={"name": "Science", "description": "Physics and biology"},
+    )
+    assert create_res.status_code == 201
+    cat_id = create_res.get_json()["category"]["id"]
+
+    # Duplicate name returns 409
+    assert client.post("/api/categories", json={"name": "Science"}).status_code == 409
+
+    # List includes book_count
+    list_res = client.get("/api/categories")
+    assert list_res.status_code == 200
+    assert list_res.get_json()["categories"][0]["book_count"] == 0
+
+    # Update
+    upd = client.put(f"/api/categories/{cat_id}", json={"name": "Natural Science"})
+    assert upd.status_code == 200
+    assert upd.get_json()["category"]["name"] == "Natural Science"
+
+    # Delete
+    assert client.delete(f"/api/categories/{cat_id}").status_code == 200
+    assert client.delete(f"/api/categories/{cat_id}").status_code == 404

@@ -67,4 +67,4 @@ def test_csrf_accepts_valid_form_token(csrf_client):
     response = csrf_client.post("/api/auth/logout", data={"csrf_token": token})
 
     assert response.status_code == 200
-    assert response.get_json()["message"] == "Logged out successfully."
+    assert response.get_json()["message"] == "Logout successful."

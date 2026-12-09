@@ -764,3 +764,27 @@ CREATE TABLE IF NOT EXISTS book_reviews (
  FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS idx_book_reviews_book ON book_reviews(book_id);
+
+
+CREATE TABLE IF NOT EXISTS library_events (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ title TEXT NOT NULL,
+ description TEXT,
+ starts_at TEXT NOT NULL,
+ capacity INTEGER NOT NULL CHECK (capacity > 0),
+ status TEXT NOT NULL DEFAULT 'scheduled' CHECK (status IN ('scheduled','cancelled','completed')),
+ created_by INTEGER,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ FOREIGN KEY(created_by) REFERENCES users(id) ON DELETE SET NULL
+);
+CREATE TABLE IF NOT EXISTS event_registrations (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ event_id INTEGER NOT NULL,
+ user_id INTEGER NOT NULL,
+ registered_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ status TEXT NOT NULL DEFAULT 'registered' CHECK (status IN ('registered','cancelled')),
+ UNIQUE(event_id,user_id),
+ FOREIGN KEY(event_id) REFERENCES library_events(id) ON DELETE CASCADE,
+ FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_event_registrations_event ON event_registrations(event_id,status);

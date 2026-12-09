@@ -202,3 +202,24 @@ def test_init_db_cli_command(tmp_path):
     assert result.exit_code == 0
     assert "Initialized database at" in result.output
     assert db_file.is_file()
+
+
+def test_db_connection_context_manager_rolls_back_on_application_error(tmp_path):
+    db_file = tmp_path / "rollback_application_error.db"
+
+    with db_connection(db_file) as conn:
+        conn.execute("CREATE TABLE rollback_sample (value TEXT NOT NULL);")
+
+    with pytest.raises(RuntimeError, match="abort transaction"):
+        with db_connection(db_file) as conn:
+            conn.execute(
+                "INSERT INTO rollback_sample (value) VALUES ('must not persist');"
+            )
+            raise RuntimeError("abort transaction")
+
+    with db_connection(db_file) as conn:
+        count = conn.execute(
+            "SELECT COUNT(*) AS count FROM rollback_sample;"
+        ).fetchone()["count"]
+
+    assert count == 0

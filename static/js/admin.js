@@ -4,6 +4,8 @@ document.addEventListener("DOMContentLoaded", () => {
     const roleFilter = document.getElementById("role-filter");
     const createForm = document.getElementById("create-user-form");
     const refreshBtn = document.getElementById("admin-refresh-btn");
+    const activityPanel = document.getElementById("member-activity-panel");
+    const activityBody = document.getElementById("member-activity-borrows");
 
     function showAlert(message, type = "success") {
         alertBox.className = `alert alert-${type}`;
@@ -43,6 +45,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 <td><span class="badge text-bg-secondary">${escapeHtml(u.role)}</span></td>
                 <td>${u.is_active ? '<span class="badge text-bg-success">Active</span>' : '<span class="badge text-bg-danger">Inactive</span>'}</td>
                 <td>
+                    <button class="btn btn-sm btn-outline-primary view-activity-btn me-1" data-id="${u.id}">Activity</button>
                     <button class="btn btn-sm btn-outline-secondary toggle-status-btn" data-id="${u.id}" data-active="${u.is_active}">
                         ${u.is_active ? "Deactivate" : "Activate"}
                     </button>
@@ -60,7 +63,33 @@ document.addEventListener("DOMContentLoaded", () => {
             .replace(/"/g, "&quot;");
     }
 
+    async function loadMemberActivity(userId) {
+        activityPanel.classList.remove("d-none");
+        activityBody.innerHTML = '<tr><td colspan="5" class="text-muted">Loading activity...</td></tr>';
+        const resp = await fetch(`/api/admin/members/${userId}/activity`);
+        const data = await resp.json();
+        if (!resp.ok) {
+            activityBody.innerHTML = `<tr><td colspan="5" class="text-danger">${escapeHtml(data.message || "Could not load activity.")}</td></tr>`;
+            return;
+        }
+        document.getElementById("member-activity-title").textContent = data.member.full_name;
+        document.getElementById("member-activity-email").textContent = data.member.email;
+        document.getElementById("activity-borrows").textContent = data.borrowing.total;
+        document.getElementById("activity-active").textContent = `${data.borrowing.active} / ${data.borrowing.overdue}`;
+        document.getElementById("activity-reservations").textContent = `${data.reservations.active} / ${data.reservations.total}`;
+        document.getElementById("activity-fines").textContent = `₹${Number(data.fines.unpaid_amount).toFixed(2)} (${data.fines.unpaid_count})`;
+        document.getElementById("activity-unread").textContent = data.unread_notifications;
+        activityBody.innerHTML = data.recent_borrows.length ? data.recent_borrows.map((record) => `
+            <tr><td>${escapeHtml(record.book_title)}</td><td>${escapeHtml(record.borrowed_at)}</td><td>${escapeHtml(record.due_date)}</td><td>${escapeHtml(record.returned_at || "—")}</td><td>${escapeHtml(record.status)}</td></tr>`).join("") :
+            '<tr><td colspan="5" class="text-muted">No borrowing history.</td></tr>';
+        activityPanel.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+
+    document.getElementById("close-member-activity").addEventListener("click", () => activityPanel.classList.add("d-none"));
+
     usersBody.addEventListener("click", async (event) => {
+        const activityBtn = event.target.closest(".view-activity-btn");
+        if (activityBtn) return loadMemberActivity(activityBtn.dataset.id);
         const btn = event.target.closest(".toggle-status-btn");
         if (!btn) return;
         const userId = btn.dataset.id;

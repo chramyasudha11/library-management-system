@@ -44,3 +44,27 @@ def test_csrf_enforcement_and_token_endpoint(csrf_client):
         headers={"X-CSRF-Token": token},
     )
     assert allowed.status_code == 200
+
+
+def test_csrf_rejects_invalid_token(csrf_client):
+    response = csrf_client.post(
+        "/api/auth/logout",
+        headers={"X-CSRF-Token": "attacker-controlled-token"},
+    )
+
+    assert response.status_code == 403
+    payload = response.get_json()
+    assert payload["error"] == "Forbidden"
+    assert payload["status_code"] == 403
+    assert payload["message"] == "Invalid or missing CSRF token."
+
+
+def test_csrf_accepts_valid_form_token(csrf_client):
+    token_response = csrf_client.get("/api/auth/csrf-token")
+    assert token_response.status_code == 200
+    token = token_response.get_json()["csrf_token"]
+
+    response = csrf_client.post("/api/auth/logout", data={"csrf_token": token})
+
+    assert response.status_code == 200
+    assert response.get_json()["message"] == "Logged out successfully."

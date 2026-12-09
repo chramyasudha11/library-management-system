@@ -58,12 +58,12 @@ def test_duplicate_isbn_raises_error(db_file):
 @pytest.mark.parametrize(
     "kwargs",
     [
-        {"title": "   ", "author": "Author"},
-        {"title": "Title", "author": ""},
+        {"title": "   ", "author": "Author", "isbn": "9780132350884"},
+        {"title": "Title", "author": "", "isbn": "9780132350884"},
         {"title": "Title", "author": "Author", "isbn": "invalid"},
-        {"title": "Title", "author": "Author", "published_year": 500},
-        {"title": "Title", "author": "Author", "total_copies": -1},
-        {"title": "Title", "author": "Author", "total_copies": 2, "available_copies": 3},
+        {"title": "Title", "author": "Author", "isbn": "9780132350884", "published_year": 500},
+        {"title": "Title", "author": "Author", "isbn": "9780132350884", "total_copies": -1},
+        {"title": "Title", "author": "Author", "isbn": "9780132350884", "total_copies": 2, "available_copies": 3},
     ],
 )
 def test_create_book_validation_errors(db_file, kwargs):
@@ -119,11 +119,11 @@ def test_update_book_adjusts_copies_and_fields(db_file):
 
 
 def test_delete_book_and_in_use_protection(db_file):
-    book = create_book("Disposable Book", "Author", db_path=db_file)
+    book = create_book("Disposable Book", "Author", isbn="9780131103627", db_path=db_file)
     assert delete_book(book["id"], db_path=db_file) is True
     assert delete_book(book["id"], db_path=db_file) is False
 
-    borrowed_book = create_book("Active Book", "Author", db_path=db_file)
+    borrowed_book = create_book("Active Book", "Author", isbn="9780201616224", db_path=db_file)
     member = create_user("Member User", "member@example.com", password="Password1", db_path=db_file)
     with db_connection(db_file) as conn:
         conn.execute(

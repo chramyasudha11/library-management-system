@@ -155,6 +155,21 @@ CREATE TABLE IF NOT EXISTS notifications (
         ON UPDATE CASCADE
 );
 
+-- Audit logs table
+CREATE TABLE IF NOT EXISTS audit_logs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    actor_user_id INTEGER,
+    action TEXT NOT NULL,
+    target_type TEXT NOT NULL,
+    target_id INTEGER,
+    details TEXT,
+    created_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP),
+    FOREIGN KEY (actor_user_id)
+        REFERENCES users (id)
+        ON DELETE SET NULL
+        ON UPDATE CASCADE
+);
+
 -- Books indexes
 CREATE INDEX IF NOT EXISTS idx_books_title
 ON books (title);

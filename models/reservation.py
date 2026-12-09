@@ -224,3 +224,62 @@ def list_reservations(
     with _managed_connection(db_path=db_path, write=False) as conn:
         rows = conn.execute(f"{_RESERVATION_SELECT}{where_sql} ORDER BY r.id ASC;", params).fetchall()
         return [dict(row) for row in rows]
+
+
+def promote_next_reservation_for_book(
+    book_id: int,
+    *,
+    hold_days: int = DEFAULT_HOLD_DAYS,
+    db_path: str | Path | None = None,
+) -> dict[str, Any] | None:
+    """Promote the oldest pending reservation for book_id to 'ready' if a copy is available."""
+    if isinstance(book_id, bool) or not isinstance(book_id, int) or book_id <= 0:
+        raise ValueError("book_id must be a positive integer.")
+
+    with _managed_connection(db_path=db_path, write=True) as conn:
+        book = conn.execute(
+            "SELECT id, title, available_copies FROM books WHERE id = ?;",
+            (book_id,),
+        ).fetchone()
+        if book is None:
+            raise ReservationError("Book not found.")
+        if int(book["available_copies"]) <= 0:
+            return None
+
+        next_res = conn.execute(
+            """
+            SELECT id, user_id FROM reservations
+            WHERE book_id = ? AND status = 'pending'
+            ORDER BY id ASC
+            LIMIT 1;
+            """,
+            (book_id,),
+        ).fetchone()
+        if next_res is None:
+            return None
+
+        expires_at = (datetime.now(timezone.utc).date() + timedelta(days=hold_days)).isoformat()
+        conn.execute(
+            """
+            UPDATE reservations
+            SET status = 'ready', expires_at = ?
+            WHERE id = ?;
+            """,
+            (expires_at, next_res["id"]),
+        )
+        conn.execute(
+            """
+            INSERT INTO notifications (user_id, title, message, category)
+            VALUES (?, ?, ?, 'reservation');
+            """,
+            (
+                next_res["user_id"],
+                f"Reservation Ready: {book['title']}",
+                f"'{book['title']}' is now available for pickup until {expires_at}.",
+            ),
+        )
+        promoted = conn.execute(
+            f"{_RESERVATION_SELECT} WHERE r.id = ?;",
+            (next_res["id"],),
+        ).fetchone()
+        return dict(promoted)

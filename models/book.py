@@ -15,17 +15,33 @@ from database.db import DatabaseError, db_connection, get_db
 
 logger = logging.getLogger(__name__)
 
-_BOOK_COLUMNS = (
-    "id, isbn, title, author, category, published_year, "
-    "total_copies, available_copies, created_at"
-)
+_BOOK_SELECT = """
+SELECT
+    b.id,
+    b.isbn,
+    b.title,
+    b.author,
+    b.publisher,
+    b.publication_year,
+    b.publication_year AS published_year,
+    b.category_id,
+    c.name AS category,
+    b.total_copies,
+    b.available_copies,
+    b.description,
+    b.created_at,
+    b.updated_at
+FROM books b
+LEFT JOIN categories c ON c.id = b.category_id
+"""
 _SORT_COLUMNS = {
-    "id": "id",
-    "title": "LOWER(title)",
-    "author": "LOWER(author)",
-    "published_year": "published_year",
-    "available_copies": "available_copies",
-    "created_at": "created_at",
+    "id": "b.id",
+    "title": "LOWER(b.title)",
+    "author": "LOWER(b.author)",
+    "publication_year": "b.publication_year",
+    "published_year": "b.publication_year",
+    "available_copies": "b.available_copies",
+    "created_at": "b.created_at",
 }
 _ISBN_RE = re.compile(r"^[0-9Xx-]{10,20}$")
 _UNSET = object()
@@ -54,7 +70,7 @@ def _normalize_required_text(value: str, field_name: str, max_length: int = 255)
     return cleaned
 
 
-def _normalize_optional_text(value: str | None, field_name: str, max_length: int = 120) -> str | None:
+def _normalize_optional_text(value: str | None, field_name: str, max_length: int = 255) -> str | None:
     if value is None:
         return None
     if not isinstance(value, str):
@@ -67,28 +83,24 @@ def _normalize_optional_text(value: str | None, field_name: str, max_length: int
     return cleaned
 
 
-def _normalize_isbn(isbn: str | None) -> str | None:
-    if isbn is None:
-        return None
-    if not isinstance(isbn, str):
-        raise ValueError("isbn must be a string or None.")
+def _normalize_isbn(isbn: str | None) -> str:
+    if not isinstance(isbn, str) or not isbn.strip():
+        raise ValueError("isbn is required and cannot be empty.")
     cleaned = isbn.strip().upper()
-    if not cleaned:
-        return None
     compact = cleaned.replace("-", "").replace(" ", "")
     if len(compact) not in (10, 13) or not _ISBN_RE.match(cleaned.replace(" ", "")):
         raise ValueError("isbn must be a valid 10- or 13-character ISBN.")
     return cleaned
 
 
-def _validate_published_year(year: int | None) -> int | None:
+def _validate_publication_year(year: int | None) -> int | None:
     if year is None:
         return None
     if isinstance(year, bool) or not isinstance(year, int):
-        raise ValueError("published_year must be an integer.")
+        raise ValueError("publication_year must be an integer.")
     max_year = datetime.now(timezone.utc).year + 1
     if year < 1000 or year > max_year:
-        raise ValueError(f"published_year must be between 1000 and {max_year}.")
+        raise ValueError(f"publication_year must be between 1000 and {max_year}.")
     return year
 
 
@@ -96,6 +108,37 @@ def _validate_copy_count(value: int, field_name: str) -> int:
     if isinstance(value, bool) or not isinstance(value, int) or value < 0:
         raise ValueError(f"{field_name} must be a non-negative integer.")
     return value
+
+
+def _resolve_category_id(
+    conn: sqlite3.Connection,
+    *,
+    category: Any = _UNSET,
+    category_id: Any = _UNSET,
+) -> int | None:
+    if category_id is not _UNSET:
+        if category_id is None:
+            return None
+        if isinstance(category_id, bool) or not isinstance(category_id, int) or category_id <= 0:
+            raise ValueError("category_id must be a positive integer or None.")
+        row = conn.execute("SELECT id FROM categories WHERE id = ?;", (category_id,)).fetchone()
+        if row is None:
+            raise ValueError(f"Category {category_id} does not exist.")
+        return int(row["id"])
+
+    if category is _UNSET or category is None:
+        return None
+    clean_name = _normalize_optional_text(category, "category", max_length=120)
+    if clean_name is None:
+        return None
+    existing = conn.execute(
+        "SELECT id FROM categories WHERE LOWER(name) = LOWER(?);",
+        (clean_name,),
+    ).fetchone()
+    if existing is not None:
+        return int(existing["id"])
+    cur = conn.execute("INSERT INTO categories (name) VALUES (?);", (clean_name,))
+    return int(cur.lastrowid)
 
 
 def _row_to_dict(row: sqlite3.Row | None) -> dict[str, Any] | None:
@@ -152,19 +195,25 @@ def create_book(
     title: str,
     author: str,
     *,
-    isbn: str | None = None,
+    isbn: str,
+    publisher: str | None = None,
     category: str | None = None,
+    category_id: int | None = None,
+    publication_year: int | None = None,
     published_year: int | None = None,
     total_copies: int = 1,
     available_copies: int | None = None,
+    description: str | None = None,
     db_path: str | Path | None = None,
 ) -> dict[str, Any]:
-    """Create a new book record and return the created row as a dictionary."""
+    """Create a new book record linked to categories and return the created row."""
     clean_title = _normalize_required_text(title, "title")
     clean_author = _normalize_required_text(author, "author")
     clean_isbn = _normalize_isbn(isbn)
-    clean_category = _normalize_optional_text(category, "category")
-    clean_year = _validate_published_year(published_year)
+    clean_publisher = _normalize_optional_text(publisher, "publisher")
+    clean_description = _normalize_optional_text(description, "description", max_length=2000)
+    raw_year = publication_year if publication_year is not None else published_year
+    clean_year = _validate_publication_year(raw_year)
     clean_total = _validate_copy_count(total_copies, "total_copies")
     clean_available = (
         clean_total
@@ -175,25 +224,33 @@ def create_book(
         raise ValueError("available_copies cannot exceed total_copies.")
 
     with _managed_connection(db_path=db_path, write=True) as conn:
+        resolved_cat_id = _resolve_category_id(
+            conn,
+            category=category if category is not None else _UNSET,
+            category_id=category_id if category_id is not None else _UNSET,
+        )
         cursor = conn.execute(
             """
             INSERT INTO books (
-                isbn, title, author, category, published_year, total_copies, available_copies
+                isbn, title, author, publisher, publication_year, category_id,
+                total_copies, available_copies, description
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?);
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
             """,
             (
                 clean_isbn,
                 clean_title,
                 clean_author,
-                clean_category,
+                clean_publisher,
                 clean_year,
+                resolved_cat_id,
                 clean_total,
                 clean_available,
+                clean_description,
             ),
         )
         row = conn.execute(
-            f"SELECT {_BOOK_COLUMNS} FROM books WHERE id = ?;",
+            f"{_BOOK_SELECT} WHERE b.id = ?;",
             (cursor.lastrowid,),
         ).fetchone()
         created = _row_to_dict(row)
@@ -210,7 +267,7 @@ def get_book_by_id(
     valid_id = _validate_book_id(book_id)
     with _managed_connection(db_path=db_path, write=False) as conn:
         row = conn.execute(
-            f"SELECT {_BOOK_COLUMNS} FROM books WHERE id = ?;",
+            f"{_BOOK_SELECT} WHERE b.id = ?;",
             (valid_id,),
         ).fetchone()
         return _row_to_dict(row)
@@ -222,11 +279,9 @@ def get_book_by_isbn(
 ) -> dict[str, Any] | None:
     """Return a book dictionary by ISBN, or None if not found."""
     clean_isbn = _normalize_isbn(isbn)
-    if clean_isbn is None:
-        raise ValueError("isbn is required.")
     with _managed_connection(db_path=db_path, write=False) as conn:
         row = conn.execute(
-            f"SELECT {_BOOK_COLUMNS} FROM books WHERE isbn = ?;",
+            f"{_BOOK_SELECT} WHERE b.isbn = ?;",
             (clean_isbn,),
         ).fetchone()
         return _row_to_dict(row)
@@ -243,15 +298,15 @@ def _build_filter_clause(
 
     if query is not None and query.strip():
         like_term = f"%{query.strip()}%"
-        clauses.append("(title LIKE ? OR author LIKE ? OR COALESCE(isbn, '') LIKE ?)")
+        clauses.append("(b.title LIKE ? OR b.author LIKE ? OR b.isbn LIKE ?)")
         params.extend([like_term, like_term, like_term])
 
     if category is not None and category.strip():
-        clauses.append("LOWER(COALESCE(category, '')) = LOWER(?)")
+        clauses.append("LOWER(COALESCE(c.name, '')) = LOWER(?)")
         params.append(category.strip())
 
     if available_only:
-        clauses.append("available_copies > 0")
+        clauses.append("b.available_copies > 0")
 
     where_sql = f" WHERE {' AND '.join(clauses)}" if clauses else ""
     return where_sql, params
@@ -286,8 +341,8 @@ def list_books(
     )
     order_expr = _SORT_COLUMNS[sort_by]
     sql = (
-        f"SELECT {_BOOK_COLUMNS} FROM books{where_sql} "
-        f"ORDER BY {order_expr} {normalized_order.upper()}, id ASC LIMIT ? OFFSET ?;"
+        f"{_BOOK_SELECT}{where_sql} "
+        f"ORDER BY {order_expr} {normalized_order.upper()}, b.id ASC LIMIT ? OFFSET ?;"
     )
     params.extend([limit, offset])
 
@@ -310,22 +365,20 @@ def count_books(
         available_only=available_only,
     )
     with _managed_connection(db_path=db_path, write=False) as conn:
-        row = conn.execute(f"SELECT COUNT(*) AS total FROM books{where_sql};", params).fetchone()
+        row = conn.execute(
+            f"SELECT COUNT(*) AS total FROM books b LEFT JOIN categories c ON c.id = b.category_id{where_sql};",
+            params,
+        ).fetchone()
         return int(row["total"]) if row is not None else 0
 
 
 def list_categories(db_path: str | Path | None = None) -> list[str]:
-    """Return sorted distinct non-empty book categories."""
+    """Return sorted distinct category names."""
     with _managed_connection(db_path=db_path, write=False) as conn:
         rows = conn.execute(
-            """
-            SELECT DISTINCT category
-            FROM books
-            WHERE category IS NOT NULL AND TRIM(category) <> ''
-            ORDER BY LOWER(category) ASC;
-            """
+            "SELECT name FROM categories ORDER BY LOWER(name) ASC;"
         ).fetchall()
-        return [str(row["category"]) for row in rows]
+        return [str(row["name"]) for row in rows]
 
 
 def update_book(
@@ -334,10 +387,14 @@ def update_book(
     title: Any = _UNSET,
     author: Any = _UNSET,
     isbn: Any = _UNSET,
+    publisher: Any = _UNSET,
     category: Any = _UNSET,
+    category_id: Any = _UNSET,
+    publication_year: Any = _UNSET,
     published_year: Any = _UNSET,
     total_copies: Any = _UNSET,
     available_copies: Any = _UNSET,
+    description: Any = _UNSET,
     db_path: str | Path | None = None,
 ) -> dict[str, Any] | None:
     """Update book fields for the given ID and return the updated book or None."""
@@ -345,7 +402,7 @@ def update_book(
 
     with _managed_connection(db_path=db_path, write=True) as conn:
         existing_row = conn.execute(
-            f"SELECT {_BOOK_COLUMNS} FROM books WHERE id = ?;",
+            f"{_BOOK_SELECT} WHERE b.id = ?;",
             (valid_id,),
         ).fetchone()
         existing = _row_to_dict(existing_row)
@@ -364,12 +421,20 @@ def update_book(
         if isbn is not _UNSET:
             assignments.append("isbn = ?")
             params.append(_normalize_isbn(isbn))
-        if category is not _UNSET:
-            assignments.append("category = ?")
-            params.append(_normalize_optional_text(category, "category"))
-        if published_year is not _UNSET:
-            assignments.append("published_year = ?")
-            params.append(_validate_published_year(published_year))
+        if publisher is not _UNSET:
+            assignments.append("publisher = ?")
+            params.append(_normalize_optional_text(publisher, "publisher"))
+        if description is not _UNSET:
+            assignments.append("description = ?")
+            params.append(_normalize_optional_text(description, "description", max_length=2000))
+        if category is not _UNSET or category_id is not _UNSET:
+            assignments.append("category_id = ?")
+            params.append(_resolve_category_id(conn, category=category, category_id=category_id))
+
+        effective_year = publication_year if publication_year is not _UNSET else published_year
+        if effective_year is not _UNSET:
+            assignments.append("publication_year = ?")
+            params.append(_validate_publication_year(effective_year))
 
         new_total = (
             existing["total_copies"]
@@ -382,8 +447,6 @@ def update_book(
             else _validate_copy_count(available_copies, "available_copies")
         )
 
-        # When total_copies increases/decreases without explicit available_copies,
-        # keep available_copies bounded by total_copies.
         if total_copies is not _UNSET and available_copies is _UNSET:
             delta = new_total - existing["total_copies"]
             new_available = max(0, existing["available_copies"] + delta)
@@ -407,7 +470,7 @@ def update_book(
             params,
         )
         updated_row = conn.execute(
-            f"SELECT {_BOOK_COLUMNS} FROM books WHERE id = ?;",
+            f"{_BOOK_SELECT} WHERE b.id = ?;",
             (valid_id,),
         ).fetchone()
         return _row_to_dict(updated_row)

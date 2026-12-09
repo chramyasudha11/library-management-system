@@ -75,7 +75,18 @@
                     </div>
                 </form>
 
-                <h3 class="h6 mb-2">Active &amp; Overdue Circulation</h3>
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                    <h3 class="h6 mb-0">Active &amp; Overdue Circulation</h3>
+                    <div class="d-flex gap-2">
+                        <input id="circulation-search" class="form-control form-control-sm" type="search" placeholder="Search member or book..." aria-label="Search circulation records">
+                        <select id="circulation-status-filter" class="form-select form-select-sm" aria-label="Filter circulation status">
+                            <option value="">All statuses</option>
+                            <option value="borrowed">Borrowed</option>
+                            <option value="overdue">Overdue</option>
+                            <option value="returned">Returned</option>
+                        </select>
+                    </div>
+                </div>
                 <div class="table-responsive">
                     <table class="table table-sm table-hover align-middle mb-0">
                         <thead class="table-light">

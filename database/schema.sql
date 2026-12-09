@@ -824,3 +824,22 @@ CREATE TABLE IF NOT EXISTS borrow_return_assessments (
 );
 CREATE INDEX IF NOT EXISTS idx_return_assessments_book
 ON borrow_return_assessments (book_id, created_at DESC);
+
+
+-- Inventory stock adjustment history
+CREATE TABLE IF NOT EXISTS inventory_adjustments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    book_id INTEGER NOT NULL,
+    actor_user_id INTEGER,
+    adjustment_type TEXT NOT NULL CHECK (adjustment_type IN ('restock', 'write_off', 'correction')),
+    quantity INTEGER NOT NULL CHECK (quantity > 0),
+    previous_total INTEGER NOT NULL CHECK (previous_total >= 0),
+    new_total INTEGER NOT NULL CHECK (new_total >= 0),
+    reason TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP),
+    FOREIGN KEY (book_id) REFERENCES books (id) ON DELETE RESTRICT ON UPDATE CASCADE,
+    FOREIGN KEY (actor_user_id) REFERENCES users (id) ON DELETE SET NULL ON UPDATE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_inventory_adjustments_book_created
+ON inventory_adjustments (book_id, created_at DESC);

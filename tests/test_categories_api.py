@@ -47,6 +47,7 @@ def test_categories_crud_and_rbac(client):
     list_res = client.get("/api/categories")
     assert list_res.status_code == 200
     assert list_res.get_json()["categories"][0]["book_count"] == 0
+    assert list_res.get_json()["categories"][0]["available_book_count"] == 0
 
     # Update
     upd = client.put(f"/api/categories/{cat_id}", json={"name": "Natural Science"})

@@ -98,6 +98,19 @@
     </div>
 </div>
 
+<div class="card border-0 shadow-sm mb-4">
+    <div class="card-body">
+        <h2 class="h5 mb-2">Bulk Import Books (CSV)</h2>
+        <p class="text-muted small">Required columns: title, author, isbn. Optional: publisher, publication_year, category, total_copies, description. Maximum 500 rows.</p>
+        <form id="book-import-form" class="d-flex flex-wrap gap-2 align-items-end">
+            <div class="flex-grow-1"><label class="form-label" for="book-import-file">CSV file</label><input id="book-import-file" class="form-control" type="file" accept=".csv,text/csv" required></div>
+            <button class="btn btn-outline-primary" type="submit">Import CSV</button>
+            <a class="btn btn-link btn-sm" href="data:text/csv;charset=utf-8,title%2Cauthor%2Cisbn%2Ccategory%2Ctotal_copies%0AClean%20Code%2CRobert%20Martin%2C9780132350884%2CSoftware%2C3" download="books-import-template.csv">Download template</a>
+        </form>
+        <div id="book-import-results" class="small mt-3" aria-live="polite"></div>
+    </div>
+</div>
+
 <div class="card border-0 shadow-sm">
     <div class="card-body">
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">

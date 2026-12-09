@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from flask import Blueprint, g, jsonify, request
 
+from database.db import get_db
+
 from models.user import update_user, verify_user_password
 from routes.auth import (
     _json_error,
@@ -12,6 +14,60 @@ from routes.auth import (
 
 
 member_bp = Blueprint("member", __name__, url_prefix="/api/member")
+
+
+@member_bp.get("/recommendations")
+@member_required
+def recommended_books():
+    """Recommend available books using the member's borrowing-category history."""
+    raw_limit = (request.args.get("limit") or "6").strip()
+    try:
+        limit = int(raw_limit)
+    except ValueError:
+        return _json_error(400, "Bad Request", "limit must be an integer.")
+    if limit < 1 or limit > 20:
+        return _json_error(400, "Bad Request", "limit must be between 1 and 20.")
+
+    conn = get_db()
+    rows = conn.execute(
+        """
+        WITH preferred_categories AS (
+            SELECT b.category_id, COUNT(*) AS borrow_count
+            FROM borrow_records br
+            JOIN books b ON b.id = br.book_id
+            WHERE br.user_id = ? AND b.category_id IS NOT NULL
+            GROUP BY b.category_id
+        ),
+        popular_books AS (
+            SELECT book_id, COUNT(*) AS borrow_count
+            FROM borrow_records
+            GROUP BY book_id
+        )
+        SELECT
+            b.id, b.isbn, b.title, b.author, b.publisher,
+            b.publication_year, b.category_id, c.name AS category,
+            b.total_copies, b.available_copies, b.description,
+            COALESCE(pc.borrow_count, 0) AS category_affinity,
+            COALESCE(pb.borrow_count, 0) AS popularity
+        FROM books b
+        LEFT JOIN categories c ON c.id = b.category_id
+        LEFT JOIN preferred_categories pc ON pc.category_id = b.category_id
+        LEFT JOIN popular_books pb ON pb.book_id = b.id
+        WHERE b.available_copies > 0
+          AND NOT EXISTS (
+              SELECT 1 FROM borrow_records mine
+              WHERE mine.user_id = ? AND mine.book_id = b.id
+          )
+        ORDER BY
+            CASE WHEN pc.category_id IS NULL THEN 1 ELSE 0 END,
+            category_affinity DESC,
+            popularity DESC,
+            LOWER(b.title) ASC
+        LIMIT ?;
+        """,
+        (g.current_user["id"], g.current_user["id"], limit),
+    ).fetchall()
+    return jsonify({"recommendations": [dict(row) for row in rows]}), 200
 
 
 @member_bp.get("/profile")

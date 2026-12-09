@@ -66,6 +66,7 @@ def test_reservation_lifecycle_and_rbac(setup_app):
     assert res2.get_json()["reservation"]["expires_at"] is not None
 
     # Staff reservation queue endpoint exposes the active requests.
+    _login(client, "lib@example.com")
     queue = client.get("/api/reservations")
     assert queue.status_code == 200
     assert any(item["id"] == r2_id for item in queue.get_json()["reservations"])

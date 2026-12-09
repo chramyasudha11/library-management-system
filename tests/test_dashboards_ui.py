@@ -40,3 +40,6 @@ def test_librarian_and_member_dashboards_render(client):
     assert mem_page.status_code == 200
     assert b"Member Portal" in mem_page.data
     assert b"Browse Library Catalog" in mem_page.data
+    assert b"member-category-filter" in mem_page.data
+    assert b"member-available-only" in mem_page.data
+    assert b"member-catalog-prev" in mem_page.data

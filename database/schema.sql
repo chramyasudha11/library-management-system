@@ -213,3 +213,25 @@ ON notifications (user_id);
 
 CREATE INDEX IF NOT EXISTS idx_notifications_is_read
 ON notifications (is_read);
+
+
+CREATE TABLE IF NOT EXISTS library_hours (
+ weekday INTEGER PRIMARY KEY CHECK(weekday BETWEEN 0 AND 6),
+ opens_at TEXT,
+ closes_at TEXT,
+ is_closed INTEGER NOT NULL DEFAULT 0 CHECK(is_closed IN (0,1)),
+ updated_by INTEGER,
+ updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ CHECK((is_closed=1 AND opens_at IS NULL AND closes_at IS NULL) OR (is_closed=0 AND opens_at IS NOT NULL AND closes_at IS NOT NULL AND closes_at>opens_at)),
+ FOREIGN KEY(updated_by) REFERENCES users(id) ON DELETE SET NULL
+);
+CREATE TABLE IF NOT EXISTS library_closures (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ closure_date TEXT NOT NULL UNIQUE,
+ title TEXT NOT NULL,
+ reason TEXT,
+ created_by INTEGER,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ FOREIGN KEY(created_by) REFERENCES users(id) ON DELETE SET NULL
+);
+CREATE INDEX IF NOT EXISTS idx_library_closures_date ON library_closures(closure_date);

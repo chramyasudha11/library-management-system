@@ -48,9 +48,26 @@
             </div>
         </div>
 
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h2 class="h5 mb-0">My Reservations</h2>
+                    <button id="member-reservations-refresh" type="button" class="btn btn-outline-secondary btn-sm">Refresh</button>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle mb-0">
+                        <thead><tr><th>Book</th><th>Status</th><th>Queue</th><th>Action</th></tr></thead>
+                        <tbody id="member-reservations-tbody">
+                            <tr><td colspan="4" class="text-muted text-center">Loading reservations...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
         <div class="card border-0 shadow-sm">
             <div class="card-body">
-                <div class="d-flex justify-content-between align-items-center mb-2">
+                <div class="d-flex justify-content-between align-items-center mb-2>
                     <h2 class="h5 mb-0">Notifications</h2>
                     <button id="mark-all-read-btn" type="button" class="btn btn-link btn-sm p-0">Mark all read</button>
                 </div>

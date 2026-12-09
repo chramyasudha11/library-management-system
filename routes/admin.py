@@ -1,8 +1,9 @@
 from __future__ import annotations
 
-from flask import Blueprint, g, jsonify, request
+from flask import Blueprint, current_app, g, jsonify, request
 
 from database.db import get_db
+from models.backup import check_database_integrity, create_sqlite_backup
 from models.user import (
     VALID_ROLES,
     DuplicateEmailError,
@@ -156,3 +157,21 @@ def admin_stats():
         ),
         200,
     )
+
+
+@admin_bp.post("/backup")
+@admin_required
+def create_backup_endpoint():
+    """Create a SQLite database backup (Admin only)."""
+    backup_dir = current_app.config.get("BACKUP_DIR")
+    meta = create_sqlite_backup(backup_dir=backup_dir)
+    return jsonify({"message": "Backup created.", "backup": meta}), 201
+
+
+@admin_bp.get("/db-integrity")
+@admin_required
+def db_integrity_endpoint():
+    """Verify SQLite integrity and foreign key consistency (Admin only)."""
+    result = check_database_integrity()
+    status_code = 200 if result["ok"] else 500
+    return jsonify(result), status_code

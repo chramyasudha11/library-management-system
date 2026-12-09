@@ -788,3 +788,21 @@ CREATE TABLE IF NOT EXISTS event_registrations (
  FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS idx_event_registrations_event ON event_registrations(event_id,status);
+
+
+-- Immutable payment and waiver ledger for library fines.
+CREATE TABLE IF NOT EXISTS fine_transactions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    fine_id INTEGER NOT NULL,
+    actor_user_id INTEGER,
+    transaction_type TEXT NOT NULL CHECK (transaction_type IN ('payment', 'waiver')),
+    amount REAL NOT NULL CHECK (amount >= 0),
+    payment_method TEXT CHECK (payment_method IN ('cash', 'upi', 'card', 'online')),
+    reference TEXT,
+    notes TEXT,
+    created_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP),
+    FOREIGN KEY (fine_id) REFERENCES fines (id) ON DELETE RESTRICT ON UPDATE CASCADE,
+    FOREIGN KEY (actor_user_id) REFERENCES users (id) ON DELETE SET NULL ON UPDATE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_fine_transactions_fine_created
+ON fine_transactions (fine_id, created_at DESC);

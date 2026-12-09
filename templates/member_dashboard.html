@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+
+{% block title %}Member Portal - {{ config.APP_TITLE }}{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+    <div>
+        <h1 class="h3 mb-1">Member Portal</h1>
+        <p class="text-muted mb-0">Welcome, <strong>{{ user.full_name }}</strong> ({{ user.role }})</p>
+    </div>
+    <button id="member-refresh-btn" type="button" class="btn btn-outline-primary btn-sm">Refresh</button>
+</div>
+
+<div id="member-alert" class="alert d-none" role="alert"></div>
+
+<div class="row g-4 mb-4">
+    <div class="col-lg-7">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                    <h2 class="h5 mb-0">Browse Library Catalog</h2>
+                    <input id="member-catalog-search" class="form-control form-control-sm w-auto" type="search" placeholder="Search books...">
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Title</th>
+                                <th>Author</th>
+                                <th>Available</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+                        <tbody id="member-books-tbody">
+                            <tr><td colspan="4" class="text-muted text-center">Loading catalog...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-body">
+                <h2 class="h5 mb-3">My Borrowed Books</h2>
+                <div id="member-borrows-list" class="small text-muted">Loading...</div>
+            </div>
+        </div>
+
+        <div class="card border-0 shadow-sm">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <h2 class="h5 mb-0">Notifications</h2>
+                    <button id="mark-all-read-btn" type="button" class="btn btn-link btn-sm p-0">Mark all read</button>
+                </div>
+                <div id="member-notifications-list" class="small text-muted">Loading...</div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/member.js') }}"></script>
+{% endblock %}

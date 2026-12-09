@@ -66,6 +66,16 @@ def test_categories_crud_and_rbac(client):
     assert upd.status_code == 200
     assert upd.get_json()["category"]["name"] == "Natural Science"
 
-    # Delete
-    assert client.delete(f"/api/categories/{cat_id}").status_code == 200
+    # Deleting a category preserves its books and reports how many were uncategorized.
+    book = client.post("/api/books", json={
+        "title": "Category Test Book",
+        "author": "Test Author",
+        "isbn": "9780000000999",
+        "category_id": cat_id,
+    })
+    assert book.status_code == 201
+    deleted = client.delete(f"/api/categories/{cat_id}")
+    assert deleted.status_code == 200
+    assert deleted.get_json()["books_uncategorized"] == 1
+    assert client.get(f"/api/books/{book.get_json()['book']['id']}").get_json()["book"]["category_id"] is None
     assert client.delete(f"/api/categories/{cat_id}").status_code == 404

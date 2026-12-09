@@ -140,8 +140,16 @@ def update_category_endpoint(category_id: int):
 def delete_category_endpoint(category_id: int):
     """Delete a category by ID (Admin or Librarian only)."""
     conn = get_db()
-    cur = conn.execute("DELETE FROM categories WHERE id = ?;", (category_id,))
-    conn.commit()
-    if cur.rowcount == 0:
+    existing = conn.execute("SELECT id FROM categories WHERE id = ?;", (category_id,)).fetchone()
+    if existing is None:
         return _json_error(404, "Not Found", "Category not found.")
-    return jsonify({"message": "Category deleted."}), 200
+    affected = conn.execute(
+        "SELECT COUNT(*) AS total FROM books WHERE category_id = ?;",
+        (category_id,),
+    ).fetchone()["total"]
+    conn.execute("DELETE FROM categories WHERE id = ?;", (category_id,))
+    conn.commit()
+    return jsonify({
+        "message": "Category deleted.",
+        "books_uncategorized": int(affected),
+    }), 200

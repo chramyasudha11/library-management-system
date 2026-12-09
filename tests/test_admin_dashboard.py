@@ -41,6 +41,9 @@ def test_admin_dashboard_and_user_management_api(setup_app):
     page = client.get("/admin")
     assert page.status_code == 200
     assert b"Admin Dashboard" in page.data
+    assert b"Library Analytics" in page.data
+    assert b"popular-books-tbody" in page.data
+    assert b"/api/reports/member-activity?format=csv" in page.data
 
     inactive = client.get("/api/admin/users?active_only=false")
     assert inactive.status_code == 200

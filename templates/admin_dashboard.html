@@ -117,6 +117,45 @@
         </div>
     </div>
 </div>
+<div class="card border-0 shadow-sm mt-4">
+    <div class="card-body">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <div>
+                <h2 class="h5 mb-1">Library Analytics &amp; Reports</h2>
+                <p id="report-generated-at" class="text-muted small mb-0">Loading report data...</p>
+            </div>
+            <button id="reports-refresh-btn" type="button" class="btn btn-outline-primary btn-sm">Refresh Reports</button>
+        </div>
+        <div class="row g-3 mb-4">
+            <div class="col-6 col-lg-3"><div class="rounded bg-light p-3"><div class="small text-muted">Total Copies</div><div id="report-total-copies" class="h4 mb-0">—</div></div></div>
+            <div class="col-6 col-lg-3"><div class="rounded bg-light p-3"><div class="small text-muted">Available Copies</div><div id="report-available-copies" class="h4 mb-0">—</div></div></div>
+            <div class="col-6 col-lg-3"><div class="rounded bg-light p-3"><div class="small text-muted">Active Loans</div><div id="report-active-borrows" class="h4 mb-0">—</div></div></div>
+            <div class="col-6 col-lg-3"><div class="rounded bg-light p-3"><div class="small text-muted">Overdue Loans</div><div id="report-overdue-borrows" class="h4 text-danger mb-0">—</div></div></div>
+        </div>
+        <div class="row g-4">
+            <div class="col-lg-7">
+                <h3 class="h6">Most Borrowed Books</h3>
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle">
+                        <thead><tr><th>Book</th><th>Category</th><th>Borrow Count</th></tr></thead>
+                        <tbody id="popular-books-tbody"><tr><td colspan="3" class="text-muted text-center">Loading...</td></tr></tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="col-lg-5">
+                <h3 class="h6">Category Distribution</h3>
+                <div id="category-report-list" class="list-group list-group-flush small"></div>
+            </div>
+        </div>
+        <hr>
+        <h3 class="h6 mb-3">Export Reports (CSV)</h3>
+        <div class="d-flex flex-wrap gap-2">
+            <a class="btn btn-sm btn-outline-secondary" href="/api/reports/overdue?format=csv">Overdue Loans</a>
+            <a class="btn btn-sm btn-outline-secondary" href="/api/reports/member-activity?format=csv">Member Activity</a>
+            <a class="btn btn-sm btn-outline-secondary" href="/api/reports/fines?format=csv">Fine Summary</a>
+        </div>
+    </div>
+</div>
 {% endblock %}
 
 {% block scripts %}

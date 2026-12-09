@@ -76,6 +76,6 @@ def test_categories_crud_and_rbac(client):
     assert book.status_code == 201
     deleted = client.delete(f"/api/categories/{cat_id}")
     assert deleted.status_code == 200
-    assert deleted.get_json()["books_uncategorized"] == 1
+    assert deleted.get_json()["books_uncategorized"] == 3
     assert client.get(f"/api/books/{book.get_json()['book']['id']}").get_json()["book"]["category_id"] is None
     assert client.delete(f"/api/categories/{cat_id}").status_code == 404

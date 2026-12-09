@@ -225,6 +225,54 @@ def admin_stats():
     )
 
 
+@admin_bp.get("/members/<int:user_id>/activity")
+@admin_required
+def member_activity_detail_endpoint(user_id: int):
+    """Return a member's borrowing, reservation, fine, and notification overview."""
+    conn = get_db()
+    member = conn.execute(
+        "SELECT id, full_name, email, created_at, is_active FROM users WHERE id = ? AND role = 'Member';",
+        (user_id,),
+    ).fetchone()
+    if member is None:
+        return _json_error(404, "Not Found", "Member not found.")
+    borrow_summary = conn.execute(
+        """SELECT COUNT(*) AS total,
+                  SUM(CASE WHEN status IN ('borrowed', 'overdue') THEN 1 ELSE 0 END) AS active,
+                  SUM(CASE WHEN status = 'overdue' THEN 1 ELSE 0 END) AS overdue,
+                  SUM(CASE WHEN status = 'returned' THEN 1 ELSE 0 END) AS returned
+           FROM borrow_records WHERE user_id = ?;""", (user_id,)
+    ).fetchone()
+    recent_borrows = conn.execute(
+        """SELECT br.id, b.title AS book_title, br.borrowed_at, br.due_date,
+                  br.returned_at, br.status
+           FROM borrow_records br JOIN books b ON b.id = br.book_id
+           WHERE br.user_id = ? ORDER BY br.id DESC LIMIT 10;""", (user_id,)
+    ).fetchall()
+    reservation_summary = conn.execute(
+        """SELECT COUNT(*) AS total,
+                  SUM(CASE WHEN status IN ('pending', 'ready') THEN 1 ELSE 0 END) AS active
+           FROM reservations WHERE user_id = ?;""", (user_id,)
+    ).fetchone()
+    fine_summary = conn.execute(
+        """SELECT COUNT(*) AS total,
+                  COALESCE(SUM(CASE WHEN status = 'unpaid' THEN amount ELSE 0 END), 0) AS unpaid_amount,
+                  SUM(CASE WHEN status = 'unpaid' THEN 1 ELSE 0 END) AS unpaid_count
+           FROM fines WHERE user_id = ?;""", (user_id,)
+    ).fetchone()
+    unread = conn.execute(
+        "SELECT COUNT(*) AS total FROM notifications WHERE user_id = ? AND is_read = 0;", (user_id,)
+    ).fetchone()
+    return jsonify({
+        "member": dict(member),
+        "borrowing": {key: int(borrow_summary[key] or 0) for key in ("total", "active", "overdue", "returned")},
+        "reservations": {key: int(reservation_summary[key] or 0) for key in ("total", "active")},
+        "fines": {"total": int(fine_summary["total"] or 0), "unpaid_count": int(fine_summary["unpaid_count"] or 0), "unpaid_amount": float(fine_summary["unpaid_amount"] or 0)},
+        "unread_notifications": int(unread["total"] or 0),
+        "recent_borrows": [dict(row) for row in recent_borrows],
+    }), 200
+
+
 @admin_bp.post("/backup")
 @admin_required
 def create_backup_endpoint():

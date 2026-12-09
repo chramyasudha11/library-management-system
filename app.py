@@ -31,6 +31,7 @@ from routes.notifications import notifications_bp
 from routes.reports import reports_bp
 from routes.librarian import librarian_bp
 from routes.member import member_bp
+from routes.shelves import shelves_bp
 from security_middleware import init_security_middleware
 
 
@@ -123,6 +124,7 @@ def create_app(
     app.register_blueprint(reports_bp)
     app.register_blueprint(librarian_bp)
     app.register_blueprint(member_bp)
+    app.register_blueprint(shelves_bp)
     init_security_middleware(app)
 
     if not app.logger.handlers:

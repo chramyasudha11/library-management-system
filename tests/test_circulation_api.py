@@ -59,6 +59,12 @@ def test_circulation_issue_return_overdue_and_rbac(setup_app):
     )
     assert conflict.status_code == 409
 
+    # Staff can search circulation records by member or book metadata.
+    search_res = client.get("/api/circulation/records?q=Clean")
+    assert search_res.status_code == 200
+    assert len(search_res.get_json()["records"]) == 1
+    assert client.get("/api/circulation/records?q=missing").get_json()["records"] == []
+
     # Overdue endpoint syncs and returns overdue record
     overdue_res = client.get("/api/circulation/overdue")
     assert overdue_res.status_code == 200

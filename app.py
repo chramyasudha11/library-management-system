@@ -40,6 +40,7 @@ from routes.digital_resources import digital_bp
 from routes.maintenance import maintenance_bp
 from routes.challenges import challenges_bp
 from routes.rooms import rooms_bp
+from routes.renewals import renewals_bp
 from security_middleware import init_security_middleware
 
 
@@ -141,6 +142,7 @@ def create_app(
     app.register_blueprint(maintenance_bp)
     app.register_blueprint(challenges_bp)
     app.register_blueprint(rooms_bp)
+    app.register_blueprint(renewals_bp)
     init_security_middleware(app)
 
     if not app.logger.handlers:

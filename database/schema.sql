@@ -410,3 +410,18 @@ CREATE TABLE IF NOT EXISTS room_bookings (
 );
 CREATE INDEX IF NOT EXISTS idx_room_bookings_slot ON room_bookings(room_id,status,starts_at,ends_at);
 CREATE INDEX IF NOT EXISTS idx_room_bookings_user ON room_bookings(user_id,status);
+
+
+CREATE TABLE IF NOT EXISTS borrow_renewals (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ borrow_record_id INTEGER NOT NULL,
+ renewed_by INTEGER NOT NULL,
+ previous_due_date TEXT NOT NULL,
+ new_due_date TEXT NOT NULL,
+ renewal_number INTEGER NOT NULL,
+ renewed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ FOREIGN KEY(borrow_record_id) REFERENCES borrow_records(id) ON DELETE CASCADE,
+ FOREIGN KEY(renewed_by) REFERENCES users(id) ON DELETE RESTRICT,
+ UNIQUE(borrow_record_id,renewal_number)
+);
+CREATE INDEX IF NOT EXISTS idx_borrow_renewals_record ON borrow_renewals(borrow_record_id);

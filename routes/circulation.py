@@ -138,30 +138,66 @@ def issue_book_endpoint():
 @circulation_bp.post("/return/<int:record_id>")
 @role_required("Admin", "Librarian")
 def return_book_endpoint(record_id: int):
-    """Return a borrowed book and restore its available copy count."""
+    """Return a book and record its physical condition and inventory disposition."""
+    payload = request.get_json(silent=True) or {}
+    if not isinstance(payload, dict):
+        return _json_error(400, "Bad Request", "Request body must be a JSON object.")
+    condition = payload.get("condition", "good")
+    notes = payload.get("notes")
+    if condition not in ("good", "damaged", "lost"):
+        return _json_error(400, "Bad Request", "condition must be good, damaged, or lost.")
+    if notes is not None and (not isinstance(notes, str) or len(notes.strip()) > 500):
+        return _json_error(400, "Bad Request", "notes must be a string of at most 500 characters.")
+    if condition in ("damaged", "lost") and (not isinstance(notes, str) or not notes.strip()):
+        return _json_error(400, "Bad Request", "A note is required for damaged or lost items.")
+
     conn = get_db()
-    record = conn.execute(
-        "SELECT id, book_id, status FROM borrow_records WHERE id = ?;",
+    try:
+        conn.execute("BEGIN IMMEDIATE;")
+        record = conn.execute(
+            "SELECT id, book_id, status FROM borrow_records WHERE id = ?;", (record_id,)
+        ).fetchone()
+        if record is None:
+            conn.rollback()
+            return _json_error(404, "Not Found", "Borrow record not found.")
+        if record["status"] == "returned":
+            conn.rollback()
+            return _json_error(409, "Conflict", "Book has already been returned.")
+        if condition == "good":
+            inventory_action = "restocked"
+            conn.execute(
+                "UPDATE books SET available_copies = MIN(total_copies, available_copies + 1) WHERE id = ?;",
+                (record["book_id"],),
+            )
+        elif condition == "damaged":
+            inventory_action = "held_for_repair"
+        else:
+            inventory_action = "written_off"
+            conn.execute(
+                "UPDATE books SET total_copies = MAX(0, total_copies - 1) WHERE id = ?;",
+                (record["book_id"],),
+            )
+        returned_at = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+        conn.execute(
+            "UPDATE borrow_records SET status = 'returned', returned_at = ? WHERE id = ?;",
+            (returned_at, record_id),
+        )
+        conn.execute(
+            """INSERT INTO borrow_return_assessments
+               (borrow_record_id, book_id, actor_user_id, condition, notes, inventory_action)
+               VALUES (?, ?, ?, ?, ?, ?);""",
+            (record_id, record["book_id"], g.current_user["id"], condition, (notes or "").strip() or None, inventory_action),
+        )
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    updated = conn.execute(f"{_RECORD_SELECT} WHERE br.id = ?;", (record_id,)).fetchone()
+    assessment = conn.execute(
+        "SELECT condition, notes, inventory_action FROM borrow_return_assessments WHERE borrow_record_id = ?;",
         (record_id,),
     ).fetchone()
-    if record is None:
-        return _json_error(404, "Not Found", "Borrow record not found.")
-    if record["status"] == "returned":
-        return _json_error(409, "Conflict", "Book has already been returned.")
-
-    returned_at = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
-    conn.execute(
-        "UPDATE borrow_records SET status = 'returned', returned_at = ? WHERE id = ?;",
-        (returned_at, record_id),
-    )
-    conn.execute(
-        "UPDATE books SET available_copies = MIN(total_copies, available_copies + 1) WHERE id = ?;",
-        (record["book_id"],),
-    )
-    conn.commit()
-
-    updated = conn.execute(f"{_RECORD_SELECT} WHERE br.id = ?;", (record_id,)).fetchone()
-    return jsonify({"message": "Book returned.", "record": dict(updated)}), 200
+    return jsonify({"message": "Book return recorded.", "record": dict(updated), "assessment": dict(assessment)}), 200
 
 
 @circulation_bp.get("/records")
@@ -222,17 +258,9 @@ def my_borrows_endpoint():
     conn = get_db()
     if _sync_overdue(conn) > 0:
         conn.commit()
-    status = (request.args.get("status") or "").strip().lower()
-    if status and status not in {"borrowed", "returned", "overdue"}:
-        return _json_error(400, "Bad Request", "status must be borrowed, returned, or overdue.")
-    where_sql = "WHERE br.user_id = ?"
-    params: list[Any] = [g.current_user["id"]]
-    if status:
-        where_sql += " AND br.status = ?"
-        params.append(status)
     rows = conn.execute(
-        f"{_RECORD_SELECT} {where_sql} ORDER BY br.id DESC;",
-        params,
+        f"{_RECORD_SELECT} WHERE br.user_id = ? ORDER BY br.id DESC;",
+        (g.current_user["id"],),
     ).fetchall()
     return jsonify({"records": [dict(row) for row in rows]}), 200
 
@@ -299,57 +327,3 @@ def renew_borrow_endpoint(record_id: int):
 
     updated = conn.execute(f"{_RECORD_SELECT} WHERE br.id = ?;", (record_id,)).fetchone()
     return jsonify({"message": "Borrow renewed.", "record": dict(updated)}), 200
-
-
-@circulation_bp.post("/return-batch")
-@role_required("Admin", "Librarian")
-def batch_return_books_endpoint():
-    """Return multiple active loans atomically after validating every record."""
-    payload = request.get_json(silent=True)
-    if not isinstance(payload, dict):
-        return _json_error(400, "Bad Request", "Request body must be a JSON object.")
-    ids = payload.get("record_ids")
-    if not isinstance(ids, list) or not ids or len(ids) > 50:
-        return _json_error(400, "Bad Request", "record_ids must contain 1 to 50 record IDs.")
-    if any(isinstance(value, bool) or not isinstance(value, int) or value <= 0 for value in ids):
-        return _json_error(400, "Bad Request", "Every record ID must be a positive integer.")
-    if len(set(ids)) != len(ids):
-        return _json_error(400, "Bad Request", "Duplicate record IDs are not allowed.")
-
-    conn = get_db()
-    try:
-        conn.execute("BEGIN IMMEDIATE;")
-        placeholders = ",".join("?" for _ in ids)
-        records = conn.execute(
-            f"SELECT id, book_id, status FROM borrow_records WHERE id IN ({placeholders});",
-            ids,
-        ).fetchall()
-        found = {int(row["id"]): row for row in records}
-        missing = [record_id for record_id in ids if record_id not in found]
-        inactive = [record_id for record_id in ids if record_id in found and found[record_id]["status"] == "returned"]
-        if missing or inactive:
-            conn.rollback()
-            return _json_error(
-                409, "Conflict",
-                {"missing_record_ids": missing, "already_returned_ids": inactive,
-                 "message": "No records were changed; resolve the listed records and retry."},
-            )
-
-        returned_at = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
-        for record_id in ids:
-            book_id = int(found[record_id]["book_id"])
-            conn.execute(
-                "UPDATE borrow_records SET status = 'returned', returned_at = ? WHERE id = ?;",
-                (returned_at, record_id),
-            )
-            conn.execute(
-                "UPDATE books SET available_copies = MIN(total_copies, available_copies + 1) WHERE id = ?;",
-                (book_id,),
-            )
-        conn.commit()
-    except Exception:
-        conn.rollback()
-        raise
-
-    return jsonify({"message": "Books returned.", "returned_count": len(ids),
-                    "record_ids": ids, "returned_at": returned_at}), 200

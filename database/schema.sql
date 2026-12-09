@@ -806,3 +806,21 @@ CREATE TABLE IF NOT EXISTS fine_transactions (
 );
 CREATE INDEX IF NOT EXISTS idx_fine_transactions_fine_created
 ON fine_transactions (fine_id, created_at DESC);
+
+
+-- Condition and disposition recorded when a library item is returned.
+CREATE TABLE IF NOT EXISTS borrow_return_assessments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    borrow_record_id INTEGER NOT NULL UNIQUE,
+    book_id INTEGER NOT NULL,
+    actor_user_id INTEGER,
+    condition TEXT NOT NULL CHECK (condition IN ('good', 'damaged', 'lost')),
+    notes TEXT,
+    inventory_action TEXT NOT NULL CHECK (inventory_action IN ('restocked', 'held_for_repair', 'written_off')),
+    created_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP),
+    FOREIGN KEY (borrow_record_id) REFERENCES borrow_records (id) ON DELETE CASCADE ON UPDATE CASCADE,
+    FOREIGN KEY (book_id) REFERENCES books (id) ON DELETE RESTRICT ON UPDATE CASCADE,
+    FOREIGN KEY (actor_user_id) REFERENCES users (id) ON DELETE SET NULL ON UPDATE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_return_assessments_book
+ON borrow_return_assessments (book_id, created_at DESC);

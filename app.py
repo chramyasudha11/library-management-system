@@ -60,6 +60,7 @@ from routes.reading_lists import reading_lists_bp
 from routes.reviews import reviews_bp
 from routes.events import events_bp
 from routes.fine_settlements import fine_settlements_bp
+from routes.return_desk import return_desk_bp
 from security_middleware import init_security_middleware
 
 
@@ -181,6 +182,7 @@ def create_app(
     app.register_blueprint(reviews_bp)
     app.register_blueprint(events_bp)
     app.register_blueprint(fine_settlements_bp)
+    app.register_blueprint(return_desk_bp)
     init_security_middleware(app)
 
     if not app.logger.handlers:

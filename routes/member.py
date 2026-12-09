@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from flask import Blueprint, g, jsonify, request
 
+from database.db import get_db
+
 from models.user import update_user, verify_user_password
 from routes.auth import (
     _json_error,
@@ -26,7 +28,7 @@ def recommended_books():
     if limit < 1 or limit > 20:
         return _json_error(400, "Bad Request", "limit must be between 1 and 20.")
 
-    conn = __import__("database.db", fromlist=["get_db"]).get_db()
+    conn = get_db()
     rows = conn.execute(
         """
         WITH preferred_categories AS (

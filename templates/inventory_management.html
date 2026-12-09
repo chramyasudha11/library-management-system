@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Inventory Management | {{ config.APP_TITLE }}{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+    <div><h1 class="h3 mb-1">Inventory Management</h1><p class="text-muted mb-0">Track stock, write-offs, and a complete adjustment history.</p></div>
+    <button id="inventory-refresh" class="btn btn-outline-primary btn-sm" type="button">Refresh</button>
+</div>
+<div id="inventory-alert" class="alert d-none" role="status" aria-live="polite"></div>
+<div class="row g-3 mb-4">
+    <div class="col-md-4"><div class="card border-0 shadow-sm"><div class="card-body"><div class="text-muted small">Book titles</div><div id="inventory-titles" class="h3 mb-0">—</div></div></div></div>
+    <div class="col-md-4"><div class="card border-0 shadow-sm"><div class="card-body"><div class="text-muted small">Total copies</div><div id="inventory-copies" class="h3 mb-0">—</div></div></div></div>
+    <div class="col-md-4"><div class="card border-0 shadow-sm"><div class="card-body"><div class="text-muted small">Available copies</div><div id="inventory-available" class="h3 mb-0">—</div></div></div></div>
+</div>
+<div class="card border-0 shadow-sm mb-4"><div class="card-body">
+    <h2 class="h5 mb-3">Adjust Stock</h2>
+    <form id="inventory-adjustment-form" class="row g-3">
+        <div class="col-md-5"><label class="form-label" for="inventory-book">Book</label><select id="inventory-book" class="form-select" required><option value="">Select a book</option></select></div>
+        <div class="col-md-3"><label class="form-label" for="inventory-type">Adjustment</label><select id="inventory-type" class="form-select"><option value="restock">Restock (+ copies)</option><option value="write_off">Write-off (− copies)</option><option value="correction">Set corrected total</option></select></div>
+        <div class="col-md-2"><label class="form-label" for="inventory-quantity">Quantity / total</label><input id="inventory-quantity" class="form-control" type="number" min="1" max="10000" required></div>
+        <div class="col-md-12"><label class="form-label" for="inventory-reason">Reason</label><input id="inventory-reason" class="form-control" maxlength="500" placeholder="e.g. New purchase invoice or damaged copies" required></div>
+        <div class="col-12"><button class="btn btn-primary" type="submit">Save Adjustment</button></div>
+    </form>
+</div></div>
+<div class="card border-0 shadow-sm mb-4"><div class="card-body">
+    <h2 class="h5 mb-3">Current Stock</h2><div class="table-responsive"><table class="table table-sm align-middle"><thead><tr><th>Book</th><th>ISBN</th><th>Total</th><th>Available</th><th>Checked out</th><th>Restocked</th><th>Written off</th></tr></thead><tbody id="inventory-books"><tr><td colspan="7">Loading...</td></tr></tbody></table></div>
+</div></div>
+<div class="card border-0 shadow-sm"><div class="card-body">
+    <h2 class="h5 mb-3">Adjustment History</h2><div class="table-responsive"><table class="table table-sm align-middle"><thead><tr><th>Date</th><th>Book</th><th>Type</th><th>Quantity</th><th>Before → After</th><th>Reason</th><th>Staff</th></tr></thead><tbody id="inventory-history"><tr><td colspan="7">Loading...</td></tr></tbody></table></div>
+</div></div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/inventory_management.js') }}"></script>{% endblock %}

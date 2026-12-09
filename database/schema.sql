@@ -461,3 +461,23 @@ CREATE TABLE IF NOT EXISTS memberships (
  FOREIGN KEY(updated_by) REFERENCES users(id) ON DELETE SET NULL
 );
 CREATE INDEX IF NOT EXISTS idx_memberships_expiry ON memberships(status,expires_on);
+
+
+CREATE TABLE IF NOT EXISTS reading_lists (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ user_id INTEGER NOT NULL,
+ name TEXT NOT NULL,
+ description TEXT,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ UNIQUE(user_id,name),
+ FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS reading_list_books (
+ reading_list_id INTEGER NOT NULL,
+ book_id INTEGER NOT NULL,
+ added_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ PRIMARY KEY(reading_list_id,book_id),
+ FOREIGN KEY(reading_list_id) REFERENCES reading_lists(id) ON DELETE CASCADE,
+ FOREIGN KEY(book_id) REFERENCES books(id) ON DELETE CASCADE
+);

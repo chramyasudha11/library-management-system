@@ -446,3 +446,18 @@ CREATE TABLE IF NOT EXISTS acquisition_requests (
  FOREIGN KEY(reviewed_by) REFERENCES users(id) ON DELETE SET NULL
 );
 CREATE INDEX IF NOT EXISTS idx_acquisition_status ON acquisition_requests(status,created_at);
+
+
+CREATE TABLE IF NOT EXISTS memberships (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ user_id INTEGER NOT NULL UNIQUE,
+ membership_number TEXT NOT NULL UNIQUE,
+ starts_on TEXT NOT NULL,
+ expires_on TEXT NOT NULL,
+ status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active','suspended','expired')),
+ updated_by INTEGER,
+ updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE,
+ FOREIGN KEY(updated_by) REFERENCES users(id) ON DELETE SET NULL
+);
+CREATE INDEX IF NOT EXISTS idx_memberships_expiry ON memberships(status,expires_on);

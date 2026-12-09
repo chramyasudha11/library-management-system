@@ -4,6 +4,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const borrowsList = document.getElementById("member-borrows-list");
     const notifList = document.getElementById("member-notifications-list");
     const searchInput = document.getElementById("member-catalog-search");
+    const unreadBadge = document.getElementById("member-unread-count");
 
     function showAlert(msg, type = "success") {
         alertBox.className = `alert alert-${type}`;
@@ -66,13 +67,19 @@ document.addEventListener("DOMContentLoaded", () => {
             notifList.textContent = "Notifications unavailable.";
             return;
         }
-        const { notifications } = await resp.json();
+        const { notifications, unread_count: unreadCount = 0 } = await resp.json();
+        unreadBadge.textContent = `${unreadCount} unread`;
+        unreadBadge.classList.toggle("d-none", unreadCount === 0);
         if (!notifications.length) {
             notifList.textContent = "No notifications.";
             return;
         }
         notifList.innerHTML = notifications
-            .map((n) => `<div class="border-bottom py-2 ${n.is_read ? "text-muted" : "fw-semibold"}">${esc(n.title)}: ${esc(n.message)}</div>`)
+            .map((n) => `
+                <div class="border-bottom py-2 d-flex justify-content-between align-items-start gap-2 ${n.is_read ? "text-muted" : "fw-semibold"}">
+                    <div><span>${esc(n.title)}:</span> ${esc(n.message)}</div>
+                    ${n.is_read ? "" : `<button type="button" class="btn btn-sm btn-outline-secondary mark-read-btn" data-id="${n.id}">Mark read</button>`}
+                </div>`)
             .join("");
     }
 
@@ -89,9 +96,26 @@ document.addEventListener("DOMContentLoaded", () => {
         showAlert(`Reservation created (${data.reservation.status}).`);
     });
 
+    notifList.addEventListener("click", async (e) => {
+        const btn = e.target.closest(".mark-read-btn");
+        if (!btn) return;
+        btn.disabled = true;
+        const resp = await fetch(`/api/notifications/${Number(btn.dataset.id)}/read`, { method: "POST" });
+        if (!resp.ok) {
+            btn.disabled = false;
+            showAlert("Could not update notification. Please try again.", "danger");
+            return;
+        }
+        await loadNotifications();
+    });
+
     document.getElementById("mark-all-read-btn").addEventListener("click", async () => {
-        await fetch("/api/notifications/read-all", { method: "POST" });
-        loadNotifications();
+        const resp = await fetch("/api/notifications/read-all", { method: "POST" });
+        if (!resp.ok) {
+            showAlert("Could not mark notifications as read.", "danger");
+            return;
+        }
+        await loadNotifications();
     });
 
     searchInput.addEventListener("input", loadCatalog);

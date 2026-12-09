@@ -53,3 +53,9 @@ def test_audit_logs_recorded_and_admin_only(client):
     actions = [entry["action"] for entry in logs]
     assert "admin.user.update" in actions
     assert "admin.user.create" in actions
+
+    user_logs = client.get("/api/admin/audit-logs?target_type=user")
+    assert user_logs.status_code == 200
+    assert user_logs.get_json()["audit_logs"]
+    assert all(entry["target_type"] == "user" for entry in user_logs.get_json()["audit_logs"])
+    assert client.get("/api/admin/audit-logs?target_type=book").get_json()["audit_logs"] == []

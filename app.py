@@ -63,6 +63,7 @@ from routes.fine_settlements import fine_settlements_bp
 from routes.return_desk import return_desk_bp
 from routes.reading_history import reading_history_bp
 from routes.inventory import inventory_bp
+from routes.account import account_bp
 from security_middleware import init_security_middleware
 
 
@@ -187,6 +188,7 @@ def create_app(
     app.register_blueprint(return_desk_bp)
     app.register_blueprint(reading_history_bp)
     app.register_blueprint(inventory_bp)
+    app.register_blueprint(account_bp)
     init_security_middleware(app)
 
     if not app.logger.handlers:
@@ -194,6 +196,10 @@ def create_app(
             level=logging.INFO,
             format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
         )
+
+    @app.context_processor
+    def inject_authenticated_user():
+        return {"authenticated_user": get_authenticated_user()}
 
     @app.get("/")
     def home():

@@ -156,3 +156,91 @@ def overdue_report():
         )
 
     return jsonify({"overdue_records": records, "total": len(records)}), 200
+
+
+@reports_bp.get("/fines")
+@role_required("Admin", "Librarian")
+def fines_revenue_report():
+    """Return fine collection summary and itemized records as JSON or CSV."""
+    export_format = (request.args.get("format") or "json").strip().lower()
+    if export_format not in ("json", "csv"):
+        return _json_error(400, "Bad Request", "format must be 'json' or 'csv'.")
+
+    status_filter = (request.args.get("status") or "").strip().lower() or None
+    if status_filter is not None and status_filter not in ("unpaid", "paid", "waived"):
+        return _json_error(400, "Bad Request", "status must be 'unpaid', 'paid', or 'waived'.")
+
+    conn = get_db()
+    summary_row = conn.execute(
+        """
+        SELECT
+            COUNT(*) AS total_fines,
+            COALESCE(SUM(CASE WHEN status = 'paid' THEN amount ELSE 0 END), 0.0) AS collected_amount,
+            COALESCE(SUM(CASE WHEN status = 'unpaid' THEN amount ELSE 0 END), 0.0) AS outstanding_amount,
+            COALESCE(SUM(CASE WHEN status = 'waived' THEN amount ELSE 0 END), 0.0) AS waived_amount
+        FROM fines;
+        """
+    ).fetchone()
+
+    where_sql = " WHERE f.status = ?" if status_filter else ""
+    params = [status_filter] if status_filter else []
+    rows = conn.execute(
+        f"""
+        SELECT
+            f.id AS fine_id,
+            u.full_name AS member_name,
+            u.email AS member_email,
+            b.title AS book_title,
+            f.days_overdue,
+            f.amount,
+            f.status,
+            f.assessed_at,
+            f.resolved_at
+        FROM fines f
+        JOIN users u ON u.id = f.user_id
+        JOIN borrow_records br ON br.id = f.borrow_record_id
+        JOIN books b ON b.id = br.book_id
+        {where_sql}
+        ORDER BY f.id DESC;
+        """,
+        params,
+    ).fetchall()
+    records = [dict(row) for row in rows]
+
+    if export_format == "csv":
+        output = io.StringIO()
+        fieldnames = [
+            "fine_id",
+            "member_name",
+            "member_email",
+            "book_title",
+            "days_overdue",
+            "amount",
+            "status",
+            "assessed_at",
+            "resolved_at",
+        ]
+        writer = csv.DictWriter(output, fieldnames=fieldnames)
+        writer.writeheader()
+        writer.writerows(records)
+        return Response(
+            output.getvalue(),
+            status=200,
+            mimetype="text/csv",
+            headers={"Content-Disposition": "attachment; filename=fines_report.csv"},
+        )
+
+    return (
+        jsonify(
+            {
+                "summary": {
+                    "total_fines": int(summary_row["total_fines"]),
+                    "collected_amount": round(float(summary_row["collected_amount"]), 2),
+                    "outstanding_amount": round(float(summary_row["outstanding_amount"]), 2),
+                    "waived_amount": round(float(summary_row["waived_amount"]), 2),
+                },
+                "fines": records,
+            }
+        ),
+        200,
+    )

@@ -48,6 +48,24 @@
     </div>
 </div>
 
+<div id="member-activity-panel" class="card border-0 shadow-sm mb-4 d-none">
+    <div class="card-body">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <div><h2 id="member-activity-title" class="h5 mb-1">Member Activity</h2><p id="member-activity-email" class="small text-muted mb-0"></p></div>
+            <button id="close-member-activity" type="button" class="btn btn-sm btn-outline-secondary">Close</button>
+        </div>
+        <div class="row g-2 mb-3">
+            <div class="col-6 col-md-2"><div class="bg-light rounded p-2"><small>Total loans</small><div id="activity-borrows" class="h5 mb-0">—</div></div></div>
+            <div class="col-6 col-md-2"><div class="bg-light rounded p-2"><small>Active / overdue</small><div id="activity-active" class="h5 mb-0">—</div></div></div>
+            <div class="col-6 col-md-2"><div class="bg-light rounded p-2"><small>Reservations</small><div id="activity-reservations" class="h5 mb-0">—</div></div></div>
+            <div class="col-6 col-md-2"><div class="bg-light rounded p-2"><small>Unpaid fines</small><div id="activity-fines" class="h5 mb-0">—</div></div></div>
+            <div class="col-6 col-md-2"><div class="bg-light rounded p-2"><small>Unread alerts</small><div id="activity-unread" class="h5 mb-0">—</div></div></div>
+        </div>
+        <h3 class="h6">Recent Borrowing History</h3>
+        <div class="table-responsive"><table class="table table-sm"><thead><tr><th>Book</th><th>Borrowed</th><th>Due</th><th>Returned</th><th>Status</th></tr></thead><tbody id="member-activity-borrows"><tr><td colspan="5">Select a member to view activity.</td></tr></tbody></table></div>
+    </div>
+</div>
+
 <div class="row g-4">
     <div class="col-lg-4">
         <div class="card border-0 shadow-sm">

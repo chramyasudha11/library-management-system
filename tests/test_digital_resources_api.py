@@ -12,3 +12,8 @@ def test_staff_adds_resource_and_member_access_is_logged(client):
  client.post("/api/auth/logout");client.post("/api/auth/login",json={"email":"l@x.test","password":"Password1"});usage=client.get(f"/api/digital-resources/{rid}/usage").get_json()["usage"];assert usage["total_accesses"]==1;assert usage["unique_members"]==1
 def test_digital_resource_rejects_non_http_url(client):
  client.post("/api/auth/login",json={"email":"l@x.test","password":"Password1"});r=client.post("/api/digital-resources",json={"title":"Unsafe","resource_type":"ebook","access_url":"javascript:alert(1)"});assert r.status_code==400
+
+
+def test_digital_resource_access_requires_login(client):
+    response = client.get("/api/digital-resources/1")
+    assert response.status_code == 401

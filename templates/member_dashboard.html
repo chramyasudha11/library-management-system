@@ -52,7 +52,11 @@
             <div class="card-body">
                 <div class="d-flex justify-content-between align-items-center mb-2">
                     <h2 class="h5 mb-0">Notifications</h2>
-                    <button id="mark-all-read-btn" type="button" class="btn btn-link btn-sm p-0">Mark all read</button>
+                    <div class="d-flex align-items-center gap-2">
+                        <label for="unread-notifications-only" class="small text-muted mb-0">Unread only</label>
+                        <input id="unread-notifications-only" class="form-check-input mt-0" type="checkbox">
+                        <button id="mark-all-read-btn" type="button" class="btn btn-link btn-sm p-0">Mark all read</button>
+                    </div>
                 </div>
                 <div id="member-notifications-list" class="small text-muted">Loading...</div>
             </div>

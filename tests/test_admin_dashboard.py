@@ -42,7 +42,9 @@ def test_admin_dashboard_and_user_management_api(setup_app):
     assert page.status_code == 200
     assert b"Admin Dashboard" in page.data
     assert b"member-activity-panel" in page.data
-    assert b"view-activity-btn" in page.data
+    admin_script = client.get("/static/js/admin.js")
+    assert admin_script.status_code == 200
+    assert b"view-activity-btn" in admin_script.data
 
     stats = client.get("/api/admin/stats")
     assert stats.status_code == 200

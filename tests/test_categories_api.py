@@ -66,6 +66,14 @@ def test_categories_crud_and_rbac(client):
     assert upd.status_code == 200
     assert upd.get_json()["category"]["name"] == "Natural Science"
 
+    # Category descriptions can be updated together with the name.
+    upd_description = client.put(
+        f"/api/categories/{cat_id}",
+        json={"description": "Natural sciences and laboratory subjects"},
+    )
+    assert upd_description.status_code == 200
+    assert upd_description.get_json()["category"]["description"] == "Natural sciences and laboratory subjects"
+
     # Deleting a category preserves its books and reports how many were uncategorized.
     book = client.post("/api/books", json={
         "title": "Category Test Book",

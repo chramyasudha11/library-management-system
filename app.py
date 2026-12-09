@@ -23,6 +23,7 @@ from routes.auth import (
     serialize_user,
 )
 from routes.books import books_bp
+from routes.categories import categories_bp
 from routes.circulation import circulation_bp
 from routes.fines import fines_bp
 from routes.reservations import reservations_bp
@@ -113,6 +114,7 @@ def create_app(
     app.register_blueprint(auth_bp)
     app.register_blueprint(admin_bp)
     app.register_blueprint(books_bp)
+    app.register_blueprint(categories_bp)
     app.register_blueprint(circulation_bp)
     app.register_blueprint(fines_bp)
     app.register_blueprint(reservations_bp)

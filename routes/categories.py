@@ -153,3 +153,38 @@ def delete_category_endpoint(category_id: int):
         "message": "Category deleted.",
         "books_uncategorized": int(affected),
     }), 200
+
+
+@categories_bp.get("/analytics")
+@role_required("Admin", "Librarian")
+def category_circulation_analytics():
+    """Summarize inventory and borrowing activity by category."""
+    raw_limit = (request.args.get("limit") or "20").strip()
+    try:
+        limit = int(raw_limit)
+    except ValueError:
+        return _json_error(400, "Bad Request", "limit must be an integer.")
+    if limit < 1 or limit > 100:
+        return _json_error(400, "Bad Request", "limit must be between 1 and 100.")
+
+    rows = get_db().execute(
+        """
+        SELECT c.id AS category_id, COALESCE(c.name, 'Uncategorized') AS category,
+               COUNT(DISTINCT b.id) AS title_count,
+               COALESCE(SUM(b.total_copies), 0) AS total_copies,
+               COALESCE(SUM(b.available_copies), 0) AS available_copies,
+               COUNT(br.id) AS borrow_count,
+               SUM(CASE WHEN br.status IN ('borrowed', 'overdue') THEN 1 ELSE 0 END)
+                   AS active_loans,
+               SUM(CASE WHEN br.status = 'returned' THEN 1 ELSE 0 END)
+                   AS returned_loans
+        FROM books b
+        LEFT JOIN categories c ON c.id = b.category_id
+        LEFT JOIN borrow_records br ON br.book_id = b.id
+        GROUP BY c.id, c.name
+        ORDER BY borrow_count DESC, LOWER(category) ASC
+        LIMIT ?;
+        """,
+        (limit,),
+    ).fetchall()
+    return jsonify({"categories": [dict(row) for row in rows]}), 200

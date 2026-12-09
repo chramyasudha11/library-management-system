@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import csv
+import io
 import logging
 import math
 import re
@@ -205,6 +207,65 @@ def list_books_endpoint():
         ),
         200,
     )
+
+
+@books_bp.post("/import")
+@role_required("Admin", "Librarian")
+def import_books_endpoint():
+    """Import catalog books from a CSV file, reporting row-level errors."""
+    uploaded = request.files.get("file")
+    if uploaded is None or not uploaded.filename:
+        return _json_error(400, "Bad Request", "A CSV file is required.")
+    raw = uploaded.read(1_000_001)
+    if len(raw) > 1_000_000:
+        return _json_error(413, "Payload Too Large", "CSV file must be 1 MB or smaller.")
+    try:
+        text = raw.decode("utf-8-sig")
+        reader = csv.DictReader(io.StringIO(text))
+        required = {"title", "author", "isbn"}
+        if not reader.fieldnames or not required.issubset(set(reader.fieldnames)):
+            return _json_error(400, "Bad Request", "CSV must include title, author, and isbn columns.")
+        rows = list(reader)
+    except (UnicodeDecodeError, csv.Error):
+        return _json_error(400, "Bad Request", "The uploaded file is not a valid UTF-8 CSV.")
+    if not rows:
+        return _json_error(400, "Bad Request", "CSV contains no book rows.")
+    if len(rows) > 500:
+        return _json_error(400, "Bad Request", "A maximum of 500 books can be imported at once.")
+
+    conn = get_db()
+    imported = []
+    errors = []
+    for row_number, row in enumerate(rows, start=2):
+        conn.execute("SAVEPOINT csv_import_row;")
+        try:
+            title = _clean_required_str(row.get("title"), "title")
+            author = _clean_required_str(row.get("author"), "author")
+            isbn = _clean_isbn(row.get("isbn"))
+            publisher = _clean_optional_str(row.get("publisher"), "publisher")
+            description = _clean_optional_str(row.get("description"), "description", max_len=2000)
+            raw_year = (row.get("publication_year") or "").strip()
+            year = _clean_year(int(raw_year) if raw_year else None)
+            raw_copies = (row.get("total_copies") or "1").strip()
+            copies = int(raw_copies)
+            copies = _clean_non_negative_int(copies, "total_copies")
+            category_id = _resolve_category_id(conn, {"category": row.get("category")})
+            conn.execute(
+                """INSERT INTO books
+                   (isbn, title, author, publisher, publication_year, category_id,
+                    total_copies, available_copies, description)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);""",
+                (isbn, title, author, publisher, year, category_id, copies, copies, description),
+            )
+            imported.append({"row": row_number, "isbn": isbn, "title": title})
+            conn.execute("RELEASE SAVEPOINT csv_import_row;")
+        except (ValueError, TypeError, sqlite3.IntegrityError) as exc:
+            conn.execute("ROLLBACK TO SAVEPOINT csv_import_row;")
+            conn.execute("RELEASE SAVEPOINT csv_import_row;")
+            errors.append({"row": row_number, "isbn": (row.get("isbn") or "").strip(), "error": str(exc)})
+    conn.commit()
+    return jsonify({"message": "CSV import completed.", "imported_count": len(imported),
+                    "error_count": len(errors), "imported": imported, "errors": errors}), 200
 
 
 @books_bp.get("/categories")

@@ -71,6 +71,34 @@ document.addEventListener("DOMContentLoaded", () => {
             .join("");
     }
 
+    document.getElementById("book-import-form").addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const file = document.getElementById("book-import-file").files[0];
+        if (!file) return;
+        const results = document.getElementById("book-import-results");
+        const formData = new FormData();
+        formData.append("file", file);
+        const resp = await fetch("/api/books/import", { method: "POST", body: formData });
+        const data = await resp.json();
+        if (!resp.ok) {
+            results.textContent = data.message || "CSV import failed.";
+            results.className = "small mt-3 text-danger";
+            return;
+        }
+        results.className = "small mt-3";
+        results.textContent = `Imported ${data.imported_count} book(s); ${data.error_count} row(s) need attention.`;
+        if (data.errors.length) {
+            const details = document.createElement("ul");
+            data.errors.forEach((item) => {
+                const li = document.createElement("li");
+                li.textContent = `Row ${item.row}: ${item.error}`;
+                details.appendChild(li);
+            });
+            results.appendChild(details);
+        }
+        await Promise.all([loadBooks(), loadCategories()]);
+    });
+
     document.getElementById("add-book-form").addEventListener("submit", async (e) => {
         e.preventDefault();
         const yearRaw = document.getElementById("book-year").value;

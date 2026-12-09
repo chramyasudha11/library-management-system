@@ -2,6 +2,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const alertBox = document.getElementById("admin-alert");
     const usersBody = document.getElementById("admin-users-tbody");
     const roleFilter = document.getElementById("role-filter");
+    const activeFilter = document.getElementById("active-filter");
     const createForm = document.getElementById("create-user-form");
     const refreshBtn = document.getElementById("admin-refresh-btn");
 
@@ -23,7 +24,10 @@ document.addEventListener("DOMContentLoaded", () => {
 
     async function loadUsers() {
         const role = roleFilter.value;
-        const url = role ? `/api/admin/users?role=${encodeURIComponent(role)}` : "/api/admin/users";
+        const params = new URLSearchParams();
+        if (role) params.set("role", role);
+        if (activeFilter.value) params.set("active_only", activeFilter.value);
+        const url = params.size ? `/api/admin/users?${params.toString()}` : "/api/admin/users";
         const resp = await fetch(url);
         if (!resp.ok) {
             usersBody.innerHTML = '<tr><td colspan="5" class="text-danger text-center">Failed to load users.</td></tr>';
@@ -103,6 +107,7 @@ document.addEventListener("DOMContentLoaded", () => {
     });
 
     roleFilter.addEventListener("change", loadUsers);
+    activeFilter.addEventListener("change", loadUsers);
     refreshBtn.addEventListener("click", () => Promise.all([loadUsers(), loadStats()]));
 
     Promise.all([loadUsers(), loadStats()]);

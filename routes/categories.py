@@ -153,3 +153,52 @@ def delete_category_endpoint(category_id: int):
         "message": "Category deleted.",
         "books_uncategorized": int(affected),
     }), 200
+
+
+@categories_bp.get("/analytics")
+@role_required("Admin", "Librarian")
+def category_circulation_analytics():
+    """Summarize inventory and borrowing activity by category."""
+    raw_limit = (request.args.get("limit") or "20").strip()
+    try:
+        limit = int(raw_limit)
+    except ValueError:
+        return _json_error(400, "Bad Request", "limit must be an integer.")
+    if limit < 1 or limit > 100:
+        return _json_error(400, "Bad Request", "limit must be between 1 and 100.")
+
+    rows = get_db().execute(
+        """
+        WITH inventory AS (
+            SELECT category_id, COUNT(*) AS title_count,
+                   SUM(total_copies) AS total_copies,
+                   SUM(available_copies) AS available_copies
+            FROM books
+            GROUP BY category_id
+        ),
+        activity AS (
+            SELECT b.category_id, COUNT(br.id) AS borrow_count,
+                   SUM(CASE WHEN br.status IN ('borrowed', 'overdue') THEN 1 ELSE 0 END)
+                       AS active_loans,
+                   SUM(CASE WHEN br.status = 'returned' THEN 1 ELSE 0 END)
+                       AS returned_loans
+            FROM books b
+            LEFT JOIN borrow_records br ON br.book_id = b.id
+            GROUP BY b.category_id
+        )
+        SELECT c.id AS category_id, COALESCE(c.name, 'Uncategorized') AS category,
+               COALESCE(i.title_count, 0) AS title_count,
+               COALESCE(i.total_copies, 0) AS total_copies,
+               COALESCE(i.available_copies, 0) AS available_copies,
+               COALESCE(a.borrow_count, 0) AS borrow_count,
+               COALESCE(a.active_loans, 0) AS active_loans,
+               COALESCE(a.returned_loans, 0) AS returned_loans
+        FROM inventory i
+        LEFT JOIN categories c ON c.id = i.category_id
+        LEFT JOIN activity a ON a.category_id IS i.category_id
+        ORDER BY borrow_count DESC, LOWER(category) ASC
+        LIMIT ?;
+        """,
+        (limit,),
+    ).fetchall()
+    return jsonify({"categories": [dict(row) for row in rows]}), 200

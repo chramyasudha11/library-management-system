@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Reading History | {{ config.APP_TITLE }}{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <div><h1 class="h3 mb-1">My Reading History</h1><p class="text-muted mb-0">Review your loans, due dates, and completed returns.</p></div>
+    <a id="reading-export" class="btn btn-outline-primary btn-sm" href="/api/member/reading-history/export">Export CSV</a>
+</div>
+<div class="row g-3 mb-4">
+    <div class="col-6 col-lg-3"><div class="card border-0 shadow-sm"><div class="card-body"><small class="text-muted">All loans</small><div id="history-total" class="h3 mb-0">—</div></div></div></div>
+    <div class="col-6 col-lg-3"><div class="card border-0 shadow-sm"><div class="card-body"><small class="text-muted">Active loans</small><div id="history-active" class="h3 mb-0">—</div></div></div></div>
+    <div class="col-6 col-lg-3"><div class="card border-0 shadow-sm"><div class="card-body"><small class="text-muted">Overdue</small><div id="history-overdue" class="h3 mb-0">—</div></div></div></div>
+    <div class="col-6 col-lg-3"><div class="card border-0 shadow-sm"><div class="card-body"><small class="text-muted">Returned</small><div id="history-returned" class="h3 mb-0">—</div></div></div></div>
+</div>
+<div class="card border-0 shadow-sm"><div class="card-body">
+    <form id="history-filter-form" class="row g-2 align-items-end mb-3">
+        <div class="col-md-4"><label class="form-label" for="history-search">Search books</label><input id="history-search" class="form-control" placeholder="Title, author, or ISBN"></div>
+        <div class="col-md-2"><label class="form-label" for="history-status">Status</label><select id="history-status" class="form-select"><option value="">All statuses</option><option value="borrowed">Borrowed</option><option value="overdue">Overdue</option><option value="returned">Returned</option></select></div>
+        <div class="col-md-2"><label class="form-label" for="history-from">Borrowed from</label><input id="history-from" type="date" class="form-control"></div>
+        <div class="col-md-2"><label class="form-label" for="history-to">Borrowed to</label><input id="history-to" type="date" class="form-control"></div>
+        <div class="col-md-2"><button class="btn btn-primary w-100" type="submit">Apply Filters</button></div>
+    </form>
+    <div class="table-responsive"><table class="table table-hover align-middle"><thead><tr><th>Book</th><th>Author</th><th>Borrowed</th><th>Due</th><th>Returned</th><th>Status</th><th>Overdue days</th></tr></thead><tbody id="reading-history-body"><tr><td colspan="7">Loading history...</td></tr></tbody></table></div>
+    <div class="d-flex justify-content-between align-items-center mt-3"><small id="history-page-label" class="text-muted"></small><div class="btn-group btn-group-sm"><button id="history-prev" class="btn btn-outline-secondary" type="button" disabled>Previous</button><button id="history-next" class="btn btn-outline-secondary" type="button" disabled>Next</button></div></div>
+</div></div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/reading_history.js') }}"></script>{% endblock %}

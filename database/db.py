@@ -148,6 +148,244 @@ def check_db_connection(db_path: str | Path | None = None) -> dict[str, object]:
         raise DatabaseError("Database connectivity check failed.") from exc
 
 
+_BOOKS_REQUIRED_COLUMNS = {
+    "id",
+    "isbn",
+    "title",
+    "author",
+    "publisher",
+    "publication_year",
+    "category_id",
+    "total_copies",
+    "available_copies",
+    "description",
+    "created_at",
+    "updated_at",
+}
+
+_CATEGORIES_TABLE_SQL = """
+CREATE TABLE IF NOT EXISTS categories (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL UNIQUE,
+    description TEXT,
+    created_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP),
+    updated_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP)
+);
+"""
+
+_BOOKS_TABLE_SQL = """
+CREATE TABLE {table_name} (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    isbn TEXT NOT NULL UNIQUE,
+    title TEXT NOT NULL,
+    author TEXT NOT NULL,
+    publisher TEXT,
+    publication_year INTEGER,
+    category_id INTEGER,
+    total_copies INTEGER NOT NULL DEFAULT 0 CHECK (total_copies >= 0),
+    available_copies INTEGER NOT NULL DEFAULT 0 CHECK (available_copies >= 0 AND available_copies <= total_copies),
+    description TEXT,
+    created_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP),
+    updated_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP),
+    FOREIGN KEY (category_id) REFERENCES categories (id) ON DELETE SET NULL ON UPDATE CASCADE
+);
+"""
+
+
+def _books_table_info(conn: sqlite3.Connection) -> dict[str, sqlite3.Row]:
+    """Return column metadata for the existing books table."""
+    return {
+        row["name"]: row
+        for row in conn.execute("PRAGMA table_info(books);").fetchall()
+    }
+
+
+def _books_table_needs_rebuild(
+    conn: sqlite3.Connection,
+    columns: dict[str, sqlite3.Row],
+) -> bool:
+    """Return True when an existing books table lacks the required schema."""
+    if not _BOOKS_REQUIRED_COLUMNS.issubset(columns):
+        return True
+    if columns["isbn"]["notnull"] != 1:
+        return True
+    for column_name in ("total_copies", "available_copies"):
+        if str(columns[column_name]["dflt_value"]) != "0":
+            return True
+
+    foreign_keys = conn.execute("PRAGMA foreign_key_list(books);").fetchall()
+    return not any(
+        fk["from"] == "category_id" and fk["table"] == "categories"
+        for fk in foreign_keys
+    )
+
+
+def _books_copy_expressions(columns: dict[str, sqlite3.Row]) -> dict[str, str]:
+    """Map legacy books columns onto the current books schema."""
+    def source(column_name: str, fallback: str = "NULL") -> str:
+        return column_name if column_name in columns else fallback
+
+    if "isbn" in columns:
+        isbn_expr = (
+            "CASE "
+            "WHEN isbn IS NULL OR TRIM(isbn) = '' THEN 'MIGRATED-' || id "
+            "WHEN (SELECT COUNT(*) FROM books b2 WHERE b2.isbn = books.isbn) > 1 "
+            "THEN isbn || '-MIGRATED-' || id "
+            "ELSE isbn END"
+        )
+    else:
+        isbn_expr = "'MIGRATED-' || id"
+
+    if "title" in columns:
+        title_expr = (
+            "CASE WHEN title IS NULL OR TRIM(title) = '' "
+            "THEN 'Untitled #' || id ELSE title END"
+        )
+    else:
+        title_expr = "'Untitled #' || id"
+
+    if "author" in columns:
+        author_expr = (
+            "CASE WHEN author IS NULL OR TRIM(author) = '' "
+            "THEN 'Unknown Author' ELSE author END"
+        )
+    else:
+        author_expr = "'Unknown Author'"
+
+    if "publication_year" in columns and "published_year" in columns:
+        publication_expr = "COALESCE(publication_year, published_year)"
+    elif "publication_year" in columns:
+        publication_expr = "publication_year"
+    elif "published_year" in columns:
+        publication_expr = "published_year"
+    else:
+        publication_expr = "NULL"
+
+    category_lookup = (
+        "(SELECT c.id FROM categories c WHERE c.name = TRIM(books.category))"
+    )
+    if "category_id" in columns and "category" in columns:
+        category_expr = f"COALESCE(category_id, {category_lookup})"
+    elif "category_id" in columns:
+        category_expr = "category_id"
+    elif "category" in columns:
+        category_expr = category_lookup
+    else:
+        category_expr = "NULL"
+
+    if "total_copies" in columns:
+        total_expr = "MAX(COALESCE(total_copies, 0), 0)"
+    elif "available_copies" in columns:
+        total_expr = "MAX(COALESCE(available_copies, 0), 0)"
+    else:
+        total_expr = "0"
+
+    if "available_copies" in columns:
+        available_expr = (
+            f"MIN(MAX(COALESCE(available_copies, 0), 0), {total_expr})"
+        )
+    else:
+        available_expr = total_expr
+
+    if "created_at" in columns:
+        created_expr = "COALESCE(created_at, CURRENT_TIMESTAMP)"
+    else:
+        created_expr = "CURRENT_TIMESTAMP"
+
+    if "updated_at" in columns and "created_at" in columns:
+        updated_expr = "COALESCE(updated_at, created_at, CURRENT_TIMESTAMP)"
+    elif "updated_at" in columns:
+        updated_expr = "COALESCE(updated_at, CURRENT_TIMESTAMP)"
+    elif "created_at" in columns:
+        updated_expr = "COALESCE(created_at, CURRENT_TIMESTAMP)"
+    else:
+        updated_expr = "CURRENT_TIMESTAMP"
+
+    return {
+        "isbn": isbn_expr,
+        "title": title_expr,
+        "author": author_expr,
+        "publisher": source("publisher"),
+        "publication_year": publication_expr,
+        "category_id": category_expr,
+        "total_copies": total_expr,
+        "available_copies": available_expr,
+        "description": source("description"),
+        "created_at": created_expr,
+        "updated_at": updated_expr,
+    }
+
+
+def _migrate_books_table(conn: sqlite3.Connection) -> None:
+    """Upgrade a legacy books table in place while preserving every row."""
+    table_exists = conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'books';"
+    ).fetchone()
+    if not table_exists:
+        return
+
+    columns = _books_table_info(conn)
+    if not _books_table_needs_rebuild(conn, columns):
+        return
+
+    expressions = _books_copy_expressions(columns)
+    insert_sql = f"""
+        INSERT INTO books_new (
+            id, isbn, title, author, publisher, publication_year, category_id,
+            total_copies, available_copies, description, created_at, updated_at
+        )
+        SELECT
+            id,
+            {expressions["isbn"]},
+            {expressions["title"]},
+            {expressions["author"]},
+            {expressions["publisher"]},
+            {expressions["publication_year"]},
+            {expressions["category_id"]},
+            {expressions["total_copies"]},
+            {expressions["available_copies"]},
+            {expressions["description"]},
+            {expressions["created_at"]},
+            {expressions["updated_at"]}
+        FROM books;
+    """
+
+    conn.commit()
+    conn.execute("PRAGMA foreign_keys = OFF;")
+    try:
+        conn.execute("BEGIN IMMEDIATE;")
+        try:
+            conn.execute(_CATEGORIES_TABLE_SQL)
+            if "category" in columns:
+                conn.execute(
+                    """
+                    INSERT OR IGNORE INTO categories (name)
+                    SELECT DISTINCT TRIM(category)
+                    FROM books
+                    WHERE category IS NOT NULL AND TRIM(category) <> '';
+                    """
+                )
+
+            conn.execute("DROP TABLE IF EXISTS books_new;")
+            conn.execute(_BOOKS_TABLE_SQL.format(table_name="books_new"))
+            conn.execute(insert_sql)
+            conn.execute("DROP TABLE books;")
+            conn.execute("ALTER TABLE books_new RENAME TO books;")
+            conn.execute("COMMIT;")
+        except Exception:
+            conn.execute("ROLLBACK;")
+            raise
+    finally:
+        conn.execute("PRAGMA foreign_keys = ON;")
+
+    violations = conn.execute("PRAGMA foreign_key_check;").fetchall()
+    if violations:
+        logger.warning(
+            "Foreign key violations remain after books table migration: %s",
+            [tuple(row) for row in violations],
+        )
+
+
 def init_db(
     db_path: str | Path | None = None,
     schema_path: str | Path | None = None,
@@ -169,6 +407,7 @@ def init_db(
     resolved_db_path = get_database_path(db_path)
     try:
         with db_connection(db_path=resolved_db_path) as conn:
+            _migrate_books_table(conn)
             conn.executescript(schema_sql)
     except (DatabaseError, sqlite3.Error) as exc:
         logger.exception("Database initialization failed for %s", resolved_db_path)

@@ -72,6 +72,15 @@ def test_reservation_lifecycle_and_rbac(setup_app):
     assert res2.get_json()["reservation"]["status"] == "ready"
     assert res2.get_json()["reservation"]["expires_at"] is not None
 
+    # Members cannot read the staff-only reservation queue.
+    assert client.get("/api/reservations").status_code == 403
+
+    # Staff reservation queue endpoint exposes the active requests.
+    _login(client, "lib@example.com")
+    queue = client.get("/api/reservations")
+    assert queue.status_code == 200
+    assert any(item["id"] == r2_id for item in queue.get_json()["reservations"])
+
     # Librarian fulfills Member 2's reservation
     _login(client, "lib@example.com")
     fulfill = client.post(f"/api/reservations/{r2_id}/fulfill")

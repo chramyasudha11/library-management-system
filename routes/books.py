@@ -197,6 +197,10 @@ def list_books_endpoint():
                 "page": page,
                 "per_page": per_page,
                 "pages": pages,
+                "has_next": page < pages,
+                "has_previous": page > 1,
+                "next_page": page + 1 if page < pages else None,
+                "previous_page": page - 1 if page > 1 else None,
             }
         ),
         200,

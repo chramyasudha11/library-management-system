@@ -122,6 +122,35 @@
         </div>
     </div>
 </div>
+
+<div class="card border-0 shadow-sm mt-4">
+    <div class="card-body">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <div>
+                <h2 class="h5 mb-1">Fine Management</h2>
+                <p class="text-muted small mb-0">Review outstanding fines and record payments or waivers.</p>
+            </div>
+            <div class="d-flex gap-2">
+                <select id="fine-status-filter" class="form-select form-select-sm" aria-label="Fine status">
+                    <option value="unpaid">Unpaid</option>
+                    <option value="paid">Paid</option>
+                    <option value="waived">Waived</option>
+                    <option value="">All statuses</option>
+                </select>
+                <button id="fine-refresh-btn" type="button" class="btn btn-outline-secondary btn-sm">Refresh</button>
+            </div>
+        </div>
+        <div id="fine-summary" class="small text-muted mb-2"></div>
+        <div class="table-responsive">
+            <table class="table table-sm table-hover align-middle mb-0">
+                <thead><tr><th>Member</th><th>Book</th><th>Days overdue</th><th>Amount</th><th>Status</th><th>Actions</th></tr></thead>
+                <tbody id="staff-fines-tbody">
+                    <tr><td colspan="6" class="text-muted text-center">Loading fines...</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
 {% endblock %}
 
 {% block scripts %}

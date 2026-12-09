@@ -4,6 +4,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const roleFilter = document.getElementById("role-filter");
     const createForm = document.getElementById("create-user-form");
     const refreshBtn = document.getElementById("admin-refresh-btn");
+    const reportsRefreshBtn = document.getElementById("reports-refresh-btn");
 
     function showAlert(message, type = "success") {
         alertBox.className = `alert alert-${type}`;
@@ -50,6 +51,32 @@ document.addEventListener("DOMContentLoaded", () => {
             </tr>`
             )
             .join("");
+    }
+
+    async function loadReports() {
+        const [summaryResp, popularResp] = await Promise.all([
+            fetch("/api/reports/summary"),
+            fetch("/api/reports/popular-books?limit=8"),
+        ]);
+        if (!summaryResp.ok || !popularResp.ok) {
+            document.getElementById("report-generated-at").textContent = "Report data is currently unavailable.";
+            return;
+        }
+        const summary = await summaryResp.json();
+        const popular = await popularResp.json();
+        document.getElementById("report-generated-at").textContent = `Generated ${new Date(summary.generated_at).toLocaleString()}`;
+        document.getElementById("report-total-copies").textContent = summary.catalog.total_copies;
+        document.getElementById("report-available-copies").textContent = summary.catalog.available_copies;
+        document.getElementById("report-active-borrows").textContent = summary.circulation.active_borrows;
+        document.getElementById("report-overdue-borrows").textContent = summary.circulation.overdue_borrows;
+        const popularBody = document.getElementById("popular-books-tbody");
+        popularBody.innerHTML = popular.popular_books.length
+            ? popular.popular_books.map((book) => `<tr><td>${escapeHtml(book.title)}<div class="text-muted small">${escapeHtml(book.author)}</div></td><td>${escapeHtml(book.category || "Uncategorized")}</td><td>${book.borrow_count}</td></tr>`).join("")
+            : '<tr><td colspan="3" class="text-muted text-center">No borrowing activity yet.</td></tr>';
+        const categoryList = document.getElementById("category-report-list");
+        categoryList.innerHTML = summary.categories.length
+            ? summary.categories.map((category) => `<div class="list-group-item d-flex justify-content-between align-items-center px-0"><span>${escapeHtml(category.category)}</span><span class="badge text-bg-light">${category.book_count} titles</span></div>`).join("")
+            : '<p class="text-muted">No category data available.</p>';
     }
 
     function escapeHtml(str) {
@@ -103,7 +130,8 @@ document.addEventListener("DOMContentLoaded", () => {
     });
 
     roleFilter.addEventListener("change", loadUsers);
-    refreshBtn.addEventListener("click", () => Promise.all([loadUsers(), loadStats()]));
+    refreshBtn.addEventListener("click", () => Promise.all([loadUsers(), loadStats(), loadReports()]));
+    reportsRefreshBtn.addEventListener("click", loadReports);
 
-    Promise.all([loadUsers(), loadStats()]);
+    Promise.all([loadUsers(), loadStats(), loadReports()]);
 });

@@ -1,3 +1,4 @@
+
 -- Library Management System SQLite Schema
 -- Safe, idempotent initialization (preserves all existing records).
 
@@ -6,8 +7,10 @@ CREATE TABLE IF NOT EXISTS users (
     full_name TEXT NOT NULL,
     email TEXT NOT NULL UNIQUE,
     password_hash TEXT NOT NULL,
-    role TEXT NOT NULL DEFAULT 'Member' CHECK (role IN ('Admin', 'Librarian', 'Member')),
-    is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
+    role TEXT NOT NULL DEFAULT 'Member'
+        CHECK (role IN ('Admin', 'Librarian', 'Member')),
+    is_active INTEGER NOT NULL DEFAULT 1
+        CHECK (is_active IN (0, 1)),
     created_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP),
     updated_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP)
 );
@@ -38,12 +41,20 @@ CREATE TABLE IF NOT EXISTS books (
     publisher TEXT,
     publication_year INTEGER,
     category_id INTEGER,
-    total_copies INTEGER NOT NULL DEFAULT 0 CHECK (total_copies >= 0),
-    available_copies INTEGER NOT NULL DEFAULT 0 CHECK (available_copies >= 0 AND available_copies <= total_copies),
+    total_copies INTEGER NOT NULL DEFAULT 0
+        CHECK (total_copies >= 0),
+    available_copies INTEGER NOT NULL DEFAULT 0
+        CHECK (
+            available_copies >= 0
+            AND available_copies <= total_copies
+        ),
     description TEXT,
     created_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP),
     updated_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP),
-    FOREIGN KEY (category_id) REFERENCES categories (id) ON DELETE SET NULL ON UPDATE CASCADE
+    FOREIGN KEY (category_id)
+        REFERENCES categories (id)
+        ON DELETE SET NULL
+        ON UPDATE CASCADE
 );
 
 CREATE TRIGGER IF NOT EXISTS trg_books_updated_at
@@ -63,29 +74,95 @@ CREATE TABLE IF NOT EXISTS borrow_records (
     borrowed_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP),
     due_date TEXT NOT NULL,
     returned_at TEXT,
-    status TEXT NOT NULL DEFAULT 'borrowed' CHECK (status IN ('borrowed', 'returned', 'overdue')),
-    FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE RESTRICT ON UPDATE CASCADE,
-    FOREIGN KEY (book_id) REFERENCES books (id) ON DELETE RESTRICT ON UPDATE CASCADE
+    status TEXT NOT NULL DEFAULT 'borrowed'
+        CHECK (status IN ('borrowed', 'returned', 'overdue')),
+    FOREIGN KEY (user_id)
+        REFERENCES users (id)
+        ON DELETE RESTRICT
+        ON UPDATE CASCADE,
+    FOREIGN KEY (book_id)
+        REFERENCES books (id)
+        ON DELETE RESTRICT
+        ON UPDATE CASCADE
 );
 
+-- Reservations table
 CREATE TABLE IF NOT EXISTS reservations (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER NOT NULL,
     book_id INTEGER NOT NULL,
-    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'ready', 'fulfilled', 'cancelled', 'expired')),
+    status TEXT NOT NULL DEFAULT 'pending'
+        CHECK (status IN ('pending', 'ready', 'fulfilled', 'cancelled', 'expired')),
     reserved_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP),
     expires_at TEXT,
     fulfilled_at TEXT,
-    FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE ON UPDATE CASCADE,
-    FOREIGN KEY (book_id) REFERENCES books (id) ON DELETE CASCADE ON UPDATE CASCADE
+    FOREIGN KEY (user_id)
+        REFERENCES users (id)
+        ON DELETE CASCADE
+        ON UPDATE CASCADE,
+    FOREIGN KEY (book_id)
+        REFERENCES books (id)
+        ON DELETE CASCADE
+        ON UPDATE CASCADE
 );
 
-CREATE INDEX IF NOT EXISTS idx_books_title ON books (title);
-CREATE INDEX IF NOT EXISTS idx_books_author ON books (author);
-CREATE INDEX IF NOT EXISTS idx_books_category_id ON books (category_id);
-CREATE INDEX IF NOT EXISTS idx_borrow_records_user_id ON borrow_records (user_id);
-CREATE INDEX IF NOT EXISTS idx_borrow_records_book_id ON borrow_records (book_id);
-CREATE INDEX IF NOT EXISTS idx_borrow_records_status ON borrow_records (status);
-CREATE INDEX IF NOT EXISTS idx_reservations_user_id ON reservations (user_id);
-CREATE INDEX IF NOT EXISTS idx_reservations_book_id ON reservations (book_id);
-CREATE INDEX IF NOT EXISTS idx_reservations_status ON reservations (status);
+-- Fines table
+CREATE TABLE IF NOT EXISTS fines (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    borrow_record_id INTEGER NOT NULL UNIQUE,
+    user_id INTEGER NOT NULL,
+    days_overdue INTEGER NOT NULL DEFAULT 0
+        CHECK (days_overdue >= 0),
+    amount REAL NOT NULL DEFAULT 0.0
+        CHECK (amount >= 0),
+    status TEXT NOT NULL DEFAULT 'unpaid'
+        CHECK (status IN ('unpaid', 'paid', 'waived')),
+    notes TEXT,
+    assessed_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP),
+    resolved_at TEXT,
+    FOREIGN KEY (borrow_record_id)
+        REFERENCES borrow_records (id)
+        ON DELETE CASCADE
+        ON UPDATE CASCADE,
+    FOREIGN KEY (user_id)
+        REFERENCES users (id)
+        ON DELETE CASCADE
+        ON UPDATE CASCADE
+);
+
+-- Books indexes
+CREATE INDEX IF NOT EXISTS idx_books_title
+ON books (title);
+
+CREATE INDEX IF NOT EXISTS idx_books_author
+ON books (author);
+
+CREATE INDEX IF NOT EXISTS idx_books_category_id
+ON books (category_id);
+
+-- Borrow records indexes
+CREATE INDEX IF NOT EXISTS idx_borrow_records_user_id
+ON borrow_records (user_id);
+
+CREATE INDEX IF NOT EXISTS idx_borrow_records_book_id
+ON borrow_records (book_id);
+
+CREATE INDEX IF NOT EXISTS idx_borrow_records_status
+ON borrow_records (status);
+
+-- Reservations indexes
+CREATE INDEX IF NOT EXISTS idx_reservations_user_id
+ON reservations (user_id);
+
+CREATE INDEX IF NOT EXISTS idx_reservations_book_id
+ON reservations (book_id);
+
+CREATE INDEX IF NOT EXISTS idx_reservations_status
+ON reservations (status);
+
+-- Fines indexes
+CREATE INDEX IF NOT EXISTS idx_fines_user_id
+ON fines (user_id);
+
+CREATE INDEX IF NOT EXISTS idx_fines_status
+ON fines (status);

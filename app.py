@@ -36,6 +36,7 @@ from routes.scanner import scanner_bp
 from routes.library_hours import hours_bp
 from routes.shelves import shelves_bp
 from routes.support import support_bp
+from routes.digital_resources import digital_bp
 from security_middleware import init_security_middleware
 
 
@@ -133,6 +134,7 @@ def create_app(
     app.register_blueprint(hours_bp)
     app.register_blueprint(shelves_bp)
     app.register_blueprint(support_bp)
+    app.register_blueprint(digital_bp)
     init_security_middleware(app)
 
     if not app.logger.handlers:

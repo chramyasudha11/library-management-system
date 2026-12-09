@@ -314,3 +314,30 @@ CREATE TABLE IF NOT EXISTS support_ticket_messages (
  FOREIGN KEY(sender_id) REFERENCES users(id) ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS idx_support_ticket_queue ON support_tickets(status,priority,updated_at);
+
+
+CREATE TABLE IF NOT EXISTS digital_resources (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ title TEXT NOT NULL,
+ creator TEXT,
+ resource_type TEXT NOT NULL CHECK(resource_type IN ('ebook','journal','research_paper','audio','video','reference','other')),
+ description TEXT,
+ access_url TEXT NOT NULL,
+ category_id INTEGER,
+ is_active INTEGER NOT NULL DEFAULT 1 CHECK(is_active IN (0,1)),
+ created_by INTEGER,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ FOREIGN KEY(category_id) REFERENCES categories(id) ON DELETE SET NULL,
+ FOREIGN KEY(created_by) REFERENCES users(id) ON DELETE SET NULL
+);
+CREATE TABLE IF NOT EXISTS digital_resource_access (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ resource_id INTEGER NOT NULL,
+ user_id INTEGER NOT NULL,
+ accessed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ FOREIGN KEY(resource_id) REFERENCES digital_resources(id) ON DELETE CASCADE,
+ FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_digital_resources_active_type ON digital_resources(is_active,resource_type);
+CREATE INDEX IF NOT EXISTS idx_digital_access_resource ON digital_resource_access(resource_id,accessed_at);

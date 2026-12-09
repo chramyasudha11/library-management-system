@@ -33,6 +33,7 @@ from routes.librarian import librarian_bp
 from routes.member import member_bp
 from routes.privacy import privacy_bp
 from routes.scanner import scanner_bp
+from routes.library_hours import hours_bp
 from security_middleware import init_security_middleware
 
 
@@ -127,6 +128,7 @@ def create_app(
     app.register_blueprint(member_bp)
     app.register_blueprint(privacy_bp)
     app.register_blueprint(scanner_bp)
+    app.register_blueprint(hours_bp)
     init_security_middleware(app)
 
     if not app.logger.handlers:

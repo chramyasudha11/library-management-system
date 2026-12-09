@@ -341,3 +341,22 @@ CREATE TABLE IF NOT EXISTS digital_resource_access (
 );
 CREATE INDEX IF NOT EXISTS idx_digital_resources_active_type ON digital_resources(is_active,resource_type);
 CREATE INDEX IF NOT EXISTS idx_digital_access_resource ON digital_resource_access(resource_id,accessed_at);
+
+
+CREATE TABLE IF NOT EXISTS book_maintenance (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ book_id INTEGER NOT NULL,
+ reported_by INTEGER NOT NULL,
+ assigned_to INTEGER,
+ issue_type TEXT NOT NULL CHECK(issue_type IN ('damaged','missing_pages','binding','barcode','other')),
+ description TEXT NOT NULL,
+ priority TEXT NOT NULL DEFAULT 'normal' CHECK(priority IN ('low','normal','high','urgent')),
+ status TEXT NOT NULL DEFAULT 'reported' CHECK(status IN ('reported','under_review','in_repair','resolved','rejected')),
+ resolution_note TEXT,
+ reported_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ resolved_at TEXT,
+ FOREIGN KEY(book_id) REFERENCES books(id) ON DELETE RESTRICT,
+ FOREIGN KEY(reported_by) REFERENCES users(id) ON DELETE RESTRICT,
+ FOREIGN KEY(assigned_to) REFERENCES users(id) ON DELETE SET NULL
+);
+CREATE INDEX IF NOT EXISTS idx_book_maintenance_status ON book_maintenance(status,priority,reported_at);

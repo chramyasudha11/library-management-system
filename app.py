@@ -160,9 +160,7 @@ def create_app(
     @admin_required
     def admin_landing():
         return render_template(
-            "role_landing.html",
-            page_title="Admin Workspace",
-            status_message="Administrator session active.",
+            "admin_dashboard.html",
             user=serialize_user(g.current_user),
         )
 

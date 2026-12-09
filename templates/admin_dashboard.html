@@ -1,0 +1,119 @@
+{% extends "base.html" %}
+
+{% block title %}Admin Dashboard - {{ config.APP_TITLE }}{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+    <div>
+        <h1 class="h3 mb-1">Admin Dashboard</h1>
+        <p class="text-muted mb-0">Signed in as <strong>{{ user.full_name }}</strong> ({{ user.role }})</p>
+    </div>
+    <button id="admin-refresh-btn" type="button" class="btn btn-outline-primary btn-sm">Refresh Data</button>
+</div>
+
+<div id="admin-alert" class="alert d-none" role="alert"></div>
+
+<div class="row g-3 mb-4">
+    <div class="col-6 col-md-3">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body">
+                <div class="text-muted small">Total Users</div>
+                <div id="stat-users" class="h4 fw-bold mb-0">-</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body">
+                <div class="text-muted small">Book Titles</div>
+                <div id="stat-books" class="h4 fw-bold mb-0">-</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body">
+                <div class="text-muted small">Active Borrows</div>
+                <div id="stat-active" class="h4 fw-bold mb-0">-</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body">
+                <div class="text-muted small">Overdue Borrows</div>
+                <div id="stat-overdue" class="h4 fw-bold text-danger mb-0">-</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-4">
+        <div class="card border-0 shadow-sm">
+            <div class="card-body">
+                <h2 class="h5 mb-3">Create Staff / Member</h2>
+                <form id="create-user-form">
+                    <div class="mb-3">
+                        <label class="form-label" for="new-full-name">Full Name</label>
+                        <input id="new-full-name" class="form-control" type="text" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="new-email">Email</label>
+                        <input id="new-email" class="form-control" type="email" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="new-password">Password</label>
+                        <input id="new-password" class="form-control" type="password" minlength="8" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="new-role">Role</label>
+                        <select id="new-role" class="form-select">
+                            <option value="Member">Member</option>
+                            <option value="Librarian">Librarian</option>
+                            <option value="Admin">Admin</option>
+                        </select>
+                    </div>
+                    <button class="btn btn-primary w-100" type="submit">Create Account</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-8">
+        <div class="card border-0 shadow-sm">
+            <div class="card-body">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                    <h2 class="h5 mb-0">User Accounts</h2>
+                    <select id="role-filter" class="form-select form-select-sm w-auto">
+                        <option value="">All Roles</option>
+                        <option value="Admin">Admin</option>
+                        <option value="Librarian">Librarian</option>
+                        <option value="Member">Member</option>
+                    </select>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Name</th>
+                                <th>Email</th>
+                                <th>Role</th>
+                                <th>Status</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="admin-users-tbody">
+                            <tr><td colspan="5" class="text-muted text-center py-3">Loading users...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/admin.js') }}"></script>
+{% endblock %}

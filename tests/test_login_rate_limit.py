@@ -46,3 +46,29 @@ def test_login_rate_limiting_and_reset(client):
         json={"email": "user2@example.com", "password": "Password1"},
     )
     assert other.status_code == 200
+
+
+def test_login_lockout_is_scoped_to_client_ip(client):
+    for _ in range(3):
+        response = client.post(
+            "/api/auth/login",
+            json={"email": "user1@example.com", "password": "WrongPassword1"},
+        )
+        assert response.status_code == 401
+
+    locked = client.post(
+        "/api/auth/login",
+        json={"email": "user1@example.com", "password": "Password1"},
+    )
+    assert locked.status_code == 429
+    assert int(locked.headers["Retry-After"]) > 0
+
+    another_client = client.application.test_client()
+    separate_ip_response = another_client.post(
+        "/api/auth/login",
+        json={"email": "user1@example.com", "password": "Password1"},
+        environ_base={"REMOTE_ADDR": "203.0.113.25"},
+    )
+
+    assert separate_ip_response.status_code == 200
+    assert separate_ip_response.get_json()["user"]["email"] == "user1@example.com"

@@ -71,6 +71,7 @@ def test_circulation_issue_return_overdue_and_rbac(setup_app):
     # The preceding records query already synchronized the overdue status.
     assert overdue_res.get_json()["updated"] == 0
     assert len(overdue_res.get_json()["records"]) == 1
+    assert overdue_res.get_json()["records"][0]["status"] == "overdue"
 
     # Member sees their own borrow
     _login(client, "mem@example.com")

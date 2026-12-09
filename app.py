@@ -142,9 +142,7 @@ def create_app(
     @member_required
     def member_landing():
         return render_template(
-            "role_landing.html",
-            page_title="Member Portal",
-            status_message="Member session active.",
+            "member_dashboard.html",
             user=serialize_user(g.current_user),
         )
 

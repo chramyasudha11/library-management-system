@@ -213,3 +213,29 @@ ON notifications (user_id);
 
 CREATE INDEX IF NOT EXISTS idx_notifications_is_read
 ON notifications (is_read);
+
+
+CREATE TABLE IF NOT EXISTS library_rooms (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ name TEXT NOT NULL UNIQUE,
+ location TEXT,
+ capacity INTEGER NOT NULL CHECK(capacity BETWEEN 1 AND 200),
+ equipment TEXT,
+ is_active INTEGER NOT NULL DEFAULT 1 CHECK(is_active IN (0,1)),
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS room_bookings (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ room_id INTEGER NOT NULL,
+ user_id INTEGER NOT NULL,
+ starts_at TEXT NOT NULL,
+ ends_at TEXT NOT NULL,
+ purpose TEXT NOT NULL,
+ status TEXT NOT NULL DEFAULT 'confirmed' CHECK(status IN ('confirmed','cancelled','completed')),
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ FOREIGN KEY(room_id) REFERENCES library_rooms(id) ON DELETE RESTRICT,
+ FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE,
+ CHECK(ends_at > starts_at)
+);
+CREATE INDEX IF NOT EXISTS idx_room_bookings_slot ON room_bookings(room_id,status,starts_at,ends_at);
+CREATE INDEX IF NOT EXISTS idx_room_bookings_user ON room_bookings(user_id,status);

@@ -20,6 +20,7 @@ from routes.auth import (
     member_required,
     serialize_user,
 )
+from routes.books import books_bp
 from routes.fines import fines_bp
 from routes.librarian import librarian_bp
 from routes.member import member_bp
@@ -94,6 +95,7 @@ def create_app(
 
     app.register_blueprint(auth_bp)
     app.register_blueprint(admin_bp)
+    app.register_blueprint(books_bp)
     app.register_blueprint(fines_bp)
     app.register_blueprint(librarian_bp)
     app.register_blueprint(member_bp)

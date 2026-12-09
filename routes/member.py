@@ -14,6 +14,56 @@ from routes.auth import (
 member_bp = Blueprint("member", __name__, url_prefix="/api/member")
 
 
+@member_bp.get("/reading-stats")
+@member_required
+def reading_statistics():
+    """Return private reading and circulation statistics for the signed-in member."""
+    conn = get_db()
+    user_id = g.current_user["id"]
+    summary = conn.execute(
+        """
+        SELECT
+            COUNT(*) AS total_borrows,
+            COALESCE(SUM(CASE WHEN status IN ('borrowed', 'overdue') THEN 1 ELSE 0 END), 0) AS active_borrows,
+            COALESCE(SUM(CASE WHEN status = 'overdue' THEN 1 ELSE 0 END), 0) AS overdue_borrows,
+            COALESCE(SUM(CASE WHEN status = 'returned' THEN 1 ELSE 0 END), 0) AS returned_borrows,
+            COUNT(DISTINCT book_id) AS distinct_books
+        FROM borrow_records
+        WHERE user_id = ?;
+        """,
+        (user_id,),
+    ).fetchone()
+    favorite = conn.execute(
+        """
+        SELECT COALESCE(NULLIF(TRIM(c.name), ''), 'Uncategorized') AS category,
+               COUNT(*) AS borrow_count
+        FROM borrow_records br
+        JOIN books b ON b.id = br.book_id
+        LEFT JOIN categories c ON c.id = b.category_id
+        WHERE br.user_id = ?
+        GROUP BY COALESCE(NULLIF(TRIM(c.name), ''), 'Uncategorized')
+        ORDER BY borrow_count DESC, category ASC
+        LIMIT 1;
+        """,
+        (user_id,),
+    ).fetchone()
+    fine_total = conn.execute(
+        "SELECT COALESCE(SUM(amount), 0) AS unpaid_total FROM fines WHERE user_id = ? AND status = 'unpaid';",
+        (user_id,),
+    ).fetchone()
+    return jsonify({
+        "reading_stats": {
+            "total_borrows": int(summary["total_borrows"]),
+            "active_borrows": int(summary["active_borrows"]),
+            "overdue_borrows": int(summary["overdue_borrows"]),
+            "returned_borrows": int(summary["returned_borrows"]),
+            "distinct_books": int(summary["distinct_books"]),
+            "favorite_category": favorite["category"] if favorite else None,
+            "unpaid_fines": round(float(fine_total["unpaid_total"]), 2),
+        }
+    }), 200
+
+
 @member_bp.get("/profile")
 @member_required
 def own_profile():

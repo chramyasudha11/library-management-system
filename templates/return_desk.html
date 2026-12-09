@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Returns Desk | {{ config.APP_TITLE }}{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <div><h1 class="h3 mb-1">Book Returns Desk</h1><p class="text-muted mb-0">Record returned item condition and update inventory disposition.</p></div>
+    <button id="returns-refresh" class="btn btn-outline-primary btn-sm" type="button">Refresh</button>
+</div>
+<div id="returns-alert" class="alert d-none" role="status" aria-live="polite"></div>
+<div class="card border-0 shadow-sm"><div class="card-body">
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-3"><h2 class="h5 mb-0">Active Loans</h2><span class="small text-muted">Good items return to stock; damaged items are held; lost items are written off.</span></div>
+    <div class="table-responsive"><table class="table table-hover align-middle"><thead><tr><th>Member</th><th>Book</th><th>Due Date</th><th>Status</th><th>Return Condition</th><th>Notes</th><th>Action</th></tr></thead><tbody id="returns-body"><tr><td colspan="7">Loading active loans...</td></tr></tbody></table></div>
+</div></div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/return_desk.js') }}"></script>{% endblock %}

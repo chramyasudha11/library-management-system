@@ -33,6 +33,9 @@ def test_librarian_and_member_dashboards_render(client):
     lib_page = client.get("/librarian/operations")
     assert lib_page.status_code == 200
     assert b"Library Operations" in lib_page.data
+    assert b"Category Management" in lib_page.data
+    assert b"category-create-form" in lib_page.data
+    assert b"staff-categories-tbody" in lib_page.data
     assert b"Catalog Inventory" in lib_page.data
     assert b"Due Date Reminder Center" in lib_page.data
     assert b"generate-reminders-btn" in lib_page.data

@@ -3,6 +3,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const booksBody = document.getElementById("lib-books-tbody");
     const circBody = document.getElementById("circulation-tbody");
     const searchInput = document.getElementById("lib-book-search");
+    const categoriesBody = document.getElementById("staff-categories-tbody");
     const finesBody = document.getElementById("staff-fines-tbody");
     const fineFilter = document.getElementById("fine-status-filter");
     const fineSummary = document.getElementById("fine-summary");
@@ -22,6 +23,23 @@ document.addEventListener("DOMContentLoaded", () => {
             .replace(/>/g, "&gt;")
             .replace(/"/g, "&quot;");
     }
+
+    async function loadCategories() {
+            const resp = await fetch("/api/categories");
+            if (!resp.ok) {
+                categoriesBody.innerHTML = '<tr><td colspan="4" class="text-danger text-center">Categories unavailable.</td></tr>';
+                return;
+            }
+            const { categories } = await resp.json();
+            categoriesBody.innerHTML = categories.length ? categories.map((c) => `
+                <tr>
+                    <td><strong>${esc(c.name)}</strong></td>
+                    <td>${esc(c.description || "—")}</td>
+                    <td>${c.book_count}</td>
+                    <td><button class="btn btn-sm btn-outline-primary edit-category-btn me-1" data-id="${c.id}" data-name="${esc(c.name)}" data-description="${esc(c.description || "")}">Edit</button>
+                    <button class="btn btn-sm btn-outline-danger delete-category-btn" data-id="${c.id}" data-name="${esc(c.name)}">Delete</button></td>
+                </tr>`).join("") : '<tr><td colspan="4" class="text-muted text-center">No categories created.</td></tr>';
+        }
 
     async function loadBooks() {
         const q = searchInput.value.trim();
@@ -137,6 +155,45 @@ document.addEventListener("DOMContentLoaded", () => {
         await Promise.all([loadBooks(), loadCategories()]);
     });
 
+    document.getElementById("category-create-form").addEventListener("submit", async (event) => {
+            event.preventDefault();
+            const resp = await fetch("/api/categories", {
+                method: "POST", headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ name: document.getElementById("category-name").value, description: document.getElementById("category-description").value }),
+            });
+            const data = await resp.json();
+            if (!resp.ok) return showAlert(data.message || "Could not create category.", "danger");
+            event.target.reset();
+            showAlert("Category created.");
+            await Promise.all([loadCategories(), loadBooks()]);
+        });
+    
+        categoriesBody.addEventListener("click", async (event) => {
+            const edit = event.target.closest(".edit-category-btn");
+            const remove = event.target.closest(".delete-category-btn");
+            if (!edit && !remove) return;
+            if (edit) {
+                const name = window.prompt("Category name:", edit.dataset.name);
+                if (name === null) return;
+                const description = window.prompt("Category description:", edit.dataset.description);
+                if (description === null) return;
+                const resp = await fetch(`/api/categories/${edit.dataset.id}`, {
+                    method: "PUT", headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ name, description }),
+                });
+                const data = await resp.json();
+                if (!resp.ok) return showAlert(data.message || "Could not update category.", "danger");
+                showAlert("Category updated.");
+            } else {
+                if (!window.confirm(`Delete category "${remove.dataset.name}"? Books will remain uncategorized.`)) return;
+                const resp = await fetch(`/api/categories/${remove.dataset.id}`, { method: "DELETE" });
+                const data = await resp.json();
+                if (!resp.ok) return showAlert(data.message || "Could not delete category.", "danger");
+                showAlert("Category deleted.");
+            }
+            await Promise.all([loadCategories(), loadBooks()]);
+        });
+
     document.getElementById("add-book-form").addEventListener("submit", async (e) => {
         e.preventDefault();
         const yearRaw = document.getElementById("book-year").value;
@@ -208,7 +265,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const data = await resp.json();
         if (!resp.ok) return showAlert(data.message || "Return failed.", "danger");
         showAlert(`Returned "${data.record.book_title}".`);
-        Promise.all([loadBooks(), loadCirculation()]);
+        Promise.all([loadBooks(), loadCirculation(), loadCategories()]);
     });
 
     finesBody.addEventListener("click", async (event) => {
@@ -239,5 +296,5 @@ document.addEventListener("DOMContentLoaded", () => {
     searchInput.addEventListener("input", loadBooks);
     document.getElementById("lib-refresh-btn").addEventListener("click", () => Promise.all([loadBooks(), loadCirculation(), loadFines()]));
 
-    Promise.all([loadBooks(), loadCirculation()]);
+    Promise.all([loadBooks(), loadCirculation(), loadCategories()]);
 });

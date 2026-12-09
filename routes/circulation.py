@@ -309,24 +309,25 @@ def batch_return_books_endpoint():
         return _json_error(400, "Bad Request", "Duplicate record IDs are not allowed.")
 
     conn = get_db()
-    placeholders = ",".join("?" for _ in ids)
-    records = conn.execute(
-        f"SELECT id, book_id, status FROM borrow_records WHERE id IN ({placeholders});",
-        ids,
-    ).fetchall()
-    found = {int(row["id"]): row for row in records}
-    missing = [record_id for record_id in ids if record_id not in found]
-    inactive = [record_id for record_id in ids if record_id in found and found[record_id]["status"] == "returned"]
-    if missing or inactive:
-        return _json_error(
-            409, "Conflict",
-            {"missing_record_ids": missing, "already_returned_ids": inactive,
-             "message": "No records were changed; resolve the listed records and retry."},
-        )
-
-    returned_at = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
     try:
         conn.execute("BEGIN IMMEDIATE;")
+        placeholders = ",".join("?" for _ in ids)
+        records = conn.execute(
+            f"SELECT id, book_id, status FROM borrow_records WHERE id IN ({placeholders});",
+            ids,
+        ).fetchall()
+        found = {int(row["id"]): row for row in records}
+        missing = [record_id for record_id in ids if record_id not in found]
+        inactive = [record_id for record_id in ids if record_id in found and found[record_id]["status"] == "returned"]
+        if missing or inactive:
+            conn.rollback()
+            return _json_error(
+                409, "Conflict",
+                {"missing_record_ids": missing, "already_returned_ids": inactive,
+                 "message": "No records were changed; resolve the listed records and retry."},
+            )
+
+        returned_at = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
         for record_id in ids:
             book_id = int(found[record_id]["book_id"])
             conn.execute(

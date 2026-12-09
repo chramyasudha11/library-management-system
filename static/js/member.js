@@ -1,6 +1,7 @@
 document.addEventListener("DOMContentLoaded", () => {
     const alertBox = document.getElementById("member-alert");
     const booksBody = document.getElementById("member-books-tbody");
+    const reservationsBody = document.getElementById("member-reservations-tbody");
     const borrowsList = document.getElementById("member-borrows-list");
     const notifList = document.getElementById("member-notifications-list");
     const searchInput = document.getElementById("member-catalog-search");
@@ -88,6 +89,29 @@ document.addEventListener("DOMContentLoaded", () => {
             .join("");
     }
 
+    async function loadReservations() {
+            const resp = await fetch("/api/reservations/my");
+            if (!resp.ok) {
+                reservationsBody.innerHTML = '<tr><td colspan="4" class="text-danger text-center">Reservations unavailable.</td></tr>';
+                return;
+            }
+            const { reservations } = await resp.json();
+            if (!reservations.length) {
+                reservationsBody.innerHTML = '<tr><td colspan="4" class="text-muted text-center">You have no reservations.</td></tr>';
+                return;
+            }
+            reservationsBody.innerHTML = reservations.map((r) => {
+                const active = ["pending", "ready"].includes(r.status);
+                const queue = r.queue_position ? `#${r.queue_position}` : "-";
+                return `<tr>
+                    <td>${esc(r.book_title)}</td>
+                    <td><span class="badge text-bg-secondary">${esc(r.status)}</span></td>
+                    <td>${esc(queue)}</td>
+                    <td>${active ? `<button class="btn btn-sm btn-outline-danger cancel-reservation-btn" data-id="${r.id}">Cancel</button>` : '<span class="text-muted">—</span>'}</td>
+                </tr>`;
+            }).join("");
+        }
+
     async function loadNotifications() {
         const url = unreadOnly.checked ? "/api/notifications?unread_only=true" : "/api/notifications";
         const resp = await fetch(url);
@@ -124,6 +148,21 @@ document.addEventListener("DOMContentLoaded", () => {
         showAlert(`Reservation created (${data.reservation.status}).`);
     });
 
+    reservationsBody.addEventListener("click", async (event) => {
+        const btn = event.target.closest(".cancel-reservation-btn");
+        if (!btn) return;
+        btn.disabled = true;
+        const resp = await fetch(`/api/reservations/${btn.dataset.id}/cancel`, { method: "POST" });
+        const data = await resp.json();
+        if (!resp.ok) {
+            btn.disabled = false;
+            return showAlert(data.message || "Could not cancel reservation.", "danger");
+        }
+        showAlert("Reservation cancelled.");
+        await loadReservations();
+    });
+
+
     notifList.addEventListener("click", async (e) => {
         const btn = e.target.closest(".mark-read-btn");
         if (!btn) return;
@@ -146,6 +185,7 @@ document.addEventListener("DOMContentLoaded", () => {
         await loadNotifications();
     });
 
+    document.getElementById("member-reservations-refresh").addEventListener("click", loadReservations);
     unreadOnly.addEventListener("change", loadNotifications);
     searchInput.addEventListener("input", () => { catalogPage = 1; loadCatalog(); });
     categoryFilter.addEventListener("change", () => { catalogPage = 1; loadCatalog(); });
@@ -153,7 +193,7 @@ document.addEventListener("DOMContentLoaded", () => {
     availableOnly.addEventListener("change", () => { catalogPage = 1; loadCatalog(); });
     catalogPrev.addEventListener("click", () => { if (catalogPage > 1) { catalogPage--; loadCatalog(); } });
     catalogNext.addEventListener("click", () => { catalogPage++; loadCatalog(); });
-    document.getElementById("member-refresh-btn").addEventListener("click", () => Promise.all([loadCatalog(), loadBorrows(), loadNotifications()]));
+    document.getElementById("member-refresh-btn").addEventListener("click", () => Promise.all([loadCatalog(), loadBorrows(), loadNotifications(), loadReservations()]));
 
-    Promise.all([loadCategories(), loadCatalog(), loadBorrows(), loadNotifications()]);
+    Promise.all([loadCategories(), loadCatalog(), loadBorrows(), loadNotifications(), loadReservations()]);
 });

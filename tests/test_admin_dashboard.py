@@ -42,6 +42,10 @@ def test_admin_dashboard_and_user_management_api(setup_app):
     assert page.status_code == 200
     assert b"Admin Dashboard" in page.data
 
+    inactive = client.get("/api/admin/users?active_only=false")
+    assert inactive.status_code == 200
+    assert all(user["is_active"] is False for user in inactive.get_json()["users"])
+
     stats = client.get("/api/admin/stats")
     assert stats.status_code == 200
     assert stats.get_json()["users"]["total"] >= 2
@@ -66,3 +70,5 @@ def test_admin_dashboard_and_user_management_api(setup_app):
     patch_res = client.patch(f"/api/admin/users/{member_id}", json={"is_active": False})
     assert patch_res.status_code == 200
     assert patch_res.get_json()["user"]["is_active"] is False
+    inactive = client.get("/api/admin/users?active_only=false")
+    assert any(user["id"] == member_id for user in inactive.get_json()["users"])

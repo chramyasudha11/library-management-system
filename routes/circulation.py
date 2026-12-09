@@ -171,6 +171,7 @@ def list_records_endpoint():
     status = (request.args.get("status") or "").strip()
     user_id_raw = (request.args.get("user_id") or "").strip()
     book_id_raw = (request.args.get("book_id") or "").strip()
+    query = (request.args.get("q") or "").strip()
 
     clauses: list[str] = []
     params: list[Any] = []
@@ -191,6 +192,11 @@ def list_records_endpoint():
             params.append(_parse_positive_int(int(book_id_raw), "book_id"))
         except ValueError:
             return _json_error(400, "Bad Request", "book_id must be a positive integer.")
+
+    if query:
+        like = f"%{query}%"
+        clauses.append("(u.full_name LIKE ? OR u.email LIKE ? OR b.title LIKE ? OR b.author LIKE ? OR b.isbn LIKE ?)")
+        params.extend([like, like, like, like, like])
 
     conn = get_db()
     if _sync_overdue(conn) > 0:

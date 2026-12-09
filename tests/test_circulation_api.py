@@ -71,6 +71,11 @@ def test_circulation_issue_return_overdue_and_rbac(setup_app):
     assert my_res.status_code == 200
     assert len(my_res.get_json()["records"]) == 1
     assert my_res.get_json()["records"][0]["status"] == "overdue"
+    overdue_only = client.get("/api/circulation/my-borrows?status=overdue")
+    assert overdue_only.status_code == 200
+    assert len(overdue_only.get_json()["records"]) == 1
+    assert client.get("/api/circulation/my-borrows?status=returned").get_json()["records"] == []
+    assert client.get("/api/circulation/my-borrows?status=invalid").status_code == 400
 
     # Librarian returns book
     _login(client, "lib@example.com")

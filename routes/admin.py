@@ -3,6 +3,7 @@ from __future__ import annotations
 from flask import Blueprint, g, jsonify, request
 
 from database.db import get_db
+from models.audit import list_audit_logs, record_audit_event
 from models.user import (
     VALID_ROLES,
     DuplicateEmailError,
@@ -72,6 +73,13 @@ def create_user_endpoint():
     except ValueError as exc:
         return _json_error(400, "Bad Request", str(exc))
 
+    record_audit_event(
+        actor_user_id=g.current_user["id"],
+        action="admin.user.create",
+        target_type="user",
+        target_id=created["id"],
+        details=f"Created {created['role']} account {created['email']}",
+    )
     return jsonify({"message": "User created.", "user": serialize_user(created)}), 201
 
 
@@ -103,6 +111,13 @@ def update_user_endpoint(user_id: int):
     except ValueError as exc:
         return _json_error(400, "Bad Request", str(exc))
 
+    record_audit_event(
+        actor_user_id=g.current_user["id"],
+        action="admin.user.update",
+        target_type="user",
+        target_id=updated["id"],
+        details=f"Updated user {updated['email']} (role={updated['role']}, active={updated['is_active']})",
+    )
     return jsonify({"message": "User updated.", "user": serialize_user(updated)}), 200
 
 
@@ -156,3 +171,19 @@ def admin_stats():
         ),
         200,
     )
+
+
+@admin_bp.get("/audit-logs")
+@admin_required
+def get_audit_logs_endpoint():
+    """Return recent audit log entries (Admin only)."""
+    action = (request.args.get("action") or "").strip() or None
+    raw_limit = (request.args.get("limit") or "100").strip()
+    try:
+        limit = int(raw_limit)
+    except ValueError:
+        return _json_error(400, "Bad Request", "limit must be an integer.")
+    if limit < 1 or limit > 500:
+        return _json_error(400, "Bad Request", "limit must be between 1 and 500.")
+    logs = list_audit_logs(action=action, limit=limit)
+    return jsonify({"audit_logs": logs}), 200

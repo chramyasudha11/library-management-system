@@ -104,8 +104,8 @@ def list_user_notifications(
     where_sql = " AND ".join(clauses)
     limit_sql = ""
     if limit is not None:
-        if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1 or limit > 100:
-            raise ValueError("limit must be between 1 and 100.")
+        if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1 or limit > 101:
+            raise ValueError("limit must be between 1 and 101.")
         limit_sql = " LIMIT ?"
         params.append(limit)
     with _managed_connection(db_path=db_path, write=False) as conn:

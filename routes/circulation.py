@@ -227,3 +227,67 @@ def my_borrows_endpoint():
         (g.current_user["id"],),
     ).fetchall()
     return jsonify({"records": [dict(row) for row in rows]}), 200
+
+
+@circulation_bp.post("/renew/<int:record_id>")
+@login_required
+def renew_borrow_endpoint(record_id: int):
+    """Extend due_date for an active, non-overdue borrow without pending reservations."""
+    payload = request.get_json(silent=True) or {}
+    if not isinstance(payload, dict):
+        return _json_error(400, "Bad Request", "Request body must be a JSON object.")
+
+    raw_extra = payload.get("extra_days", 7)
+    try:
+        extra_days = _parse_positive_int(raw_extra, "extra_days")
+    except ValueError as exc:
+        return _json_error(400, "Bad Request", str(exc))
+    if extra_days > 30:
+        return _json_error(400, "Bad Request", "extra_days cannot exceed 30.")
+
+    conn = get_db()
+    if _sync_overdue(conn) > 0:
+        conn.commit()
+
+    record = conn.execute(
+        "SELECT id, user_id, book_id, due_date, status FROM borrow_records WHERE id = ?;",
+        (record_id,),
+    ).fetchone()
+    if record is None:
+        return _json_error(404, "Not Found", "Borrow record not found.")
+
+    is_staff = g.current_user["role"] in ("Admin", "Librarian")
+    if not is_staff and int(record["user_id"]) != g.current_user["id"]:
+        return _json_error(403, "Forbidden", "You can only renew your own borrow records.")
+
+    if record["status"] != "borrowed":
+        return _json_error(
+            409,
+            "Conflict",
+            f"Cannot renew borrow record with status '{record['status']}'.",
+        )
+
+    pending_res = conn.execute(
+        """
+        SELECT id FROM reservations
+        WHERE book_id = ? AND status = 'pending' AND user_id != ?
+        LIMIT 1;
+        """,
+        (record["book_id"], record["user_id"]),
+    ).fetchone()
+    if pending_res is not None:
+        return _json_error(
+            409,
+            "Conflict",
+            "Book has pending reservations and cannot be renewed.",
+        )
+
+    new_due_date = (date.fromisoformat(record["due_date"]) + timedelta(days=extra_days)).isoformat()
+    conn.execute(
+        "UPDATE borrow_records SET due_date = ? WHERE id = ?;",
+        (new_due_date, record_id),
+    )
+    conn.commit()
+
+    updated = conn.execute(f"{_RECORD_SELECT} WHERE br.id = ?;", (record_id,)).fetchone()
+    return jsonify({"message": "Borrow renewed.", "record": dict(updated)}), 200

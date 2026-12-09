@@ -113,6 +113,28 @@ document.addEventListener("DOMContentLoaded", () => {
         Promise.all([loadBooks(), loadCirculation()]);
     });
 
+    document.getElementById("generate-reminders-btn").addEventListener("click", async (event) => {
+        const button = event.currentTarget;
+        const summary = document.getElementById("reminder-run-summary");
+        button.disabled = true;
+        summary.textContent = "Generating member reminders...";
+        try {
+            const resp = await fetch("/api/notifications/generate-reminders", {
+                method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({}),
+            });
+            const data = await resp.json();
+            if (!resp.ok) {
+                summary.textContent = data.message || "Reminder generation failed.";
+                summary.className = "small mt-3 text-danger";
+                return;
+            }
+            summary.className = "small mt-3 text-success";
+            summary.textContent = `Reminder generation completed. ${data.created} notification(s) created.`;
+        } finally {
+            button.disabled = false;
+        }
+    });
+
     circBody.addEventListener("click", async (e) => {
         const btn = e.target.closest(".return-btn");
         if (!btn) return;

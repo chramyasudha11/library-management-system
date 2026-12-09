@@ -22,17 +22,39 @@ BEGIN
     WHERE id = OLD.id;
 END;
 
+CREATE TABLE IF NOT EXISTS categories (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL UNIQUE,
+    description TEXT,
+    created_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP),
+    updated_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP)
+);
+
 CREATE TABLE IF NOT EXISTS books (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    isbn TEXT UNIQUE,
+    isbn TEXT NOT NULL UNIQUE,
     title TEXT NOT NULL,
     author TEXT NOT NULL,
-    category TEXT,
-    published_year INTEGER,
-    total_copies INTEGER NOT NULL DEFAULT 1 CHECK (total_copies >= 0),
-    available_copies INTEGER NOT NULL DEFAULT 1 CHECK (available_copies >= 0 AND available_copies <= total_copies),
-    created_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP)
+    publisher TEXT,
+    publication_year INTEGER,
+    category_id INTEGER,
+    total_copies INTEGER NOT NULL DEFAULT 0 CHECK (total_copies >= 0),
+    available_copies INTEGER NOT NULL DEFAULT 0 CHECK (available_copies >= 0 AND available_copies <= total_copies),
+    description TEXT,
+    created_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP),
+    updated_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP),
+    FOREIGN KEY (category_id) REFERENCES categories (id) ON DELETE SET NULL ON UPDATE CASCADE
 );
+
+CREATE TRIGGER IF NOT EXISTS trg_books_updated_at
+AFTER UPDATE ON books
+FOR EACH ROW
+WHEN NEW.updated_at = OLD.updated_at
+BEGIN
+    UPDATE books
+    SET updated_at = CURRENT_TIMESTAMP
+    WHERE id = OLD.id;
+END;
 
 CREATE TABLE IF NOT EXISTS borrow_records (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -59,6 +81,7 @@ CREATE TABLE IF NOT EXISTS notifications (
 
 CREATE INDEX IF NOT EXISTS idx_books_title ON books (title);
 CREATE INDEX IF NOT EXISTS idx_books_author ON books (author);
+CREATE INDEX IF NOT EXISTS idx_books_category_id ON books (category_id);
 CREATE INDEX IF NOT EXISTS idx_borrow_records_user_id ON borrow_records (user_id);
 CREATE INDEX IF NOT EXISTS idx_borrow_records_book_id ON borrow_records (book_id);
 CREATE INDEX IF NOT EXISTS idx_borrow_records_status ON borrow_records (status);

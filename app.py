@@ -38,6 +38,7 @@ from routes.shelves import shelves_bp
 from routes.support import support_bp
 from routes.digital_resources import digital_bp
 from routes.maintenance import maintenance_bp
+from routes.challenges import challenges_bp
 from security_middleware import init_security_middleware
 
 
@@ -137,6 +138,7 @@ def create_app(
     app.register_blueprint(support_bp)
     app.register_blueprint(digital_bp)
     app.register_blueprint(maintenance_bp)
+    app.register_blueprint(challenges_bp)
     init_security_middleware(app)
 
     if not app.logger.handlers:

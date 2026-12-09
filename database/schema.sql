@@ -360,3 +360,27 @@ CREATE TABLE IF NOT EXISTS book_maintenance (
  FOREIGN KEY(assigned_to) REFERENCES users(id) ON DELETE SET NULL
 );
 CREATE INDEX IF NOT EXISTS idx_book_maintenance_status ON book_maintenance(status,priority,reported_at);
+
+
+CREATE TABLE IF NOT EXISTS reading_challenges (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ title TEXT NOT NULL,
+ description TEXT,
+ target_books INTEGER NOT NULL CHECK(target_books BETWEEN 1 AND 500),
+ starts_on TEXT NOT NULL,
+ ends_on TEXT NOT NULL,
+ status TEXT NOT NULL DEFAULT 'draft' CHECK(status IN ('draft','active','completed','cancelled')),
+ created_by INTEGER,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ CHECK(ends_on>=starts_on),
+ FOREIGN KEY(created_by) REFERENCES users(id) ON DELETE SET NULL
+);
+CREATE TABLE IF NOT EXISTS challenge_participants (
+ challenge_id INTEGER NOT NULL,
+ user_id INTEGER NOT NULL,
+ joined_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ PRIMARY KEY(challenge_id,user_id),
+ FOREIGN KEY(challenge_id) REFERENCES reading_challenges(id) ON DELETE CASCADE,
+ FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_challenges_status_dates ON reading_challenges(status,starts_on,ends_on);

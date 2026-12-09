@@ -38,6 +38,7 @@ def test_bulk_csv_book_import_with_row_level_errors(client):
         "Duplicate ISBN,Another Author,9780201616224,Software,2\n"
         "Missing Author,,9780132350884,Software,1\n"
     )
+    assert csv_data.count("\n") == 4
     response = client.post(
         "/api/books/import",
         data={"file": (BytesIO(csv_data.encode()), "books.csv")},

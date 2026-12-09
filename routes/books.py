@@ -164,8 +164,8 @@ def list_books_endpoint():
     params: list[Any] = []
     if query:
         like_term = f"%{query}%"
-        clauses.append("(b.title LIKE ? OR b.author LIKE ? OR b.isbn LIKE ?)")
-        params.extend([like_term, like_term, like_term])
+        clauses.append("(b.title LIKE ? OR b.author LIKE ? OR b.isbn LIKE ? OR COALESCE(b.description, '') LIKE ?)")
+        params.extend([like_term, like_term, like_term, like_term])
     if category:
         clauses.append("LOWER(COALESCE(c.name, '')) = LOWER(?)")
         params.append(category)

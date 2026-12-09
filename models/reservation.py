@@ -66,7 +66,17 @@ SELECT
     u.email AS user_email,
     b.title AS book_title,
     b.author AS book_author,
-    b.available_copies
+    b.available_copies,
+    CASE
+        WHEN r.status = 'pending' THEN (
+            SELECT COUNT(*)
+            FROM reservations earlier
+            WHERE earlier.book_id = r.book_id
+              AND earlier.status = 'pending'
+              AND earlier.id <= r.id
+        )
+        ELSE NULL
+    END AS queue_position
 FROM reservations r
 JOIN users u ON u.id = r.user_id
 JOIN books b ON b.id = r.book_id

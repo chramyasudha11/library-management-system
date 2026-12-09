@@ -138,3 +138,45 @@ def change_own_password():
         return _json_error(400, "Bad Request", str(exc))
 
     return jsonify({"message": "Password updated successfully."}), 200
+
+
+@member_bp.get("/due-digest")
+@member_required
+def member_due_digest():
+    """Return the current member's active loans due within the requested window."""
+    raw_days = (request.args.get("days") or "14").strip()
+    try:
+        days = int(raw_days)
+    except ValueError:
+        return _json_error(400, "Bad Request", "days must be an integer.")
+    if days < 0 or days > 90:
+        return _json_error(400, "Bad Request", "days must be between 0 and 90.")
+
+    from datetime import date, timedelta
+    today = date.today()
+    cutoff = (today + timedelta(days=days)).isoformat()
+    rows = get_db().execute(
+        """
+        SELECT br.id AS borrow_record_id, br.due_date, br.status,
+               b.id AS book_id, b.title, b.author, b.isbn
+        FROM borrow_records br
+        JOIN books b ON b.id = br.book_id
+        WHERE br.user_id = ?
+          AND br.status IN ('borrowed', 'overdue')
+          AND br.due_date <= ?
+        ORDER BY br.due_date ASC, br.id ASC;
+        """,
+        (g.current_user["id"], cutoff),
+    ).fetchall()
+    loans = []
+    for row in rows:
+        item = dict(row)
+        item["days_until_due"] = (date.fromisoformat(item["due_date"]) - today).days
+        loans.append(item)
+    return jsonify({
+        "as_of": today.isoformat(),
+        "window_days": days,
+        "count": len(loans),
+        "overdue_count": sum(1 for item in loans if item["days_until_due"] < 0),
+        "loans": loans,
+    }), 200

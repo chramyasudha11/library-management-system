@@ -17,17 +17,33 @@ logger = logging.getLogger(__name__)
 
 books_bp = Blueprint("books", __name__, url_prefix="/api/books")
 
-_BOOK_COLUMNS = (
-    "id, isbn, title, author, category, published_year, "
-    "total_copies, available_copies, created_at"
-)
+_BOOK_SELECT = """
+SELECT
+    b.id,
+    b.isbn,
+    b.title,
+    b.author,
+    b.publisher,
+    b.publication_year,
+    b.publication_year AS published_year,
+    b.category_id,
+    c.name AS category,
+    b.total_copies,
+    b.available_copies,
+    b.description,
+    b.created_at,
+    b.updated_at
+FROM books b
+LEFT JOIN categories c ON c.id = b.category_id
+"""
 _SORT_COLUMNS = {
-    "id": "id",
-    "title": "LOWER(title)",
-    "author": "LOWER(author)",
-    "published_year": "published_year",
-    "available_copies": "available_copies",
-    "created_at": "created_at",
+    "id": "b.id",
+    "title": "LOWER(b.title)",
+    "author": "LOWER(b.author)",
+    "publication_year": "b.publication_year",
+    "published_year": "b.publication_year",
+    "available_copies": "b.available_copies",
+    "created_at": "b.created_at",
 }
 _ISBN_RE = re.compile(r"^[0-9Xx-]{10,20}$")
 
@@ -59,7 +75,7 @@ def _clean_required_str(value: Any, field: str, max_len: int = 255) -> str:
     return cleaned
 
 
-def _clean_optional_str(value: Any, field: str, max_len: int = 120) -> str | None:
+def _clean_optional_str(value: Any, field: str, max_len: int = 255) -> str | None:
     if value is None:
         return None
     if not isinstance(value, str):
@@ -72,14 +88,10 @@ def _clean_optional_str(value: Any, field: str, max_len: int = 120) -> str | Non
     return cleaned
 
 
-def _clean_isbn(value: Any) -> str | None:
-    if value is None:
-        return None
-    if not isinstance(value, str):
-        raise ValueError("isbn must be a string.")
+def _clean_isbn(value: Any) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError("isbn is required.")
     cleaned = value.strip().upper()
-    if not cleaned:
-        return None
     compact = cleaned.replace("-", "").replace(" ", "")
     if len(compact) not in (10, 13) or not _ISBN_RE.match(cleaned.replace(" ", "")):
         raise ValueError("isbn must be a valid 10- or 13-character ISBN.")
@@ -90,10 +102,10 @@ def _clean_year(value: Any) -> int | None:
     if value is None or value == "":
         return None
     if isinstance(value, bool) or not isinstance(value, int):
-        raise ValueError("published_year must be an integer.")
+        raise ValueError("publication_year must be an integer.")
     max_year = datetime.now(timezone.utc).year + 1
     if value < 1000 or value > max_year:
-        raise ValueError(f"published_year must be between 1000 and {max_year}.")
+        raise ValueError(f"publication_year must be between 1000 and {max_year}.")
     return value
 
 
@@ -101,6 +113,31 @@ def _clean_non_negative_int(value: Any, field: str) -> int:
     if isinstance(value, bool) or not isinstance(value, int) or value < 0:
         raise ValueError(f"{field} must be a non-negative integer.")
     return value
+
+
+def _resolve_category_id(conn: sqlite3.Connection, payload: dict[str, Any]) -> int | None:
+    if "category_id" in payload:
+        raw_id = payload["category_id"]
+        if raw_id is None:
+            return None
+        if isinstance(raw_id, bool) or not isinstance(raw_id, int) or raw_id <= 0:
+            raise ValueError("category_id must be a positive integer.")
+        row = conn.execute("SELECT id FROM categories WHERE id = ?;", (raw_id,)).fetchone()
+        if row is None:
+            raise ValueError(f"Category {raw_id} not found.")
+        return int(row["id"])
+
+    raw_name = _clean_optional_str(payload.get("category"), "category", max_len=120)
+    if raw_name is None:
+        return None
+    existing = conn.execute(
+        "SELECT id FROM categories WHERE LOWER(name) = LOWER(?);",
+        (raw_name,),
+    ).fetchone()
+    if existing is not None:
+        return int(existing["id"])
+    cur = conn.execute("INSERT INTO categories (name) VALUES (?);", (raw_name,))
+    return int(cur.lastrowid)
 
 
 @books_bp.get("")
@@ -127,24 +164,27 @@ def list_books_endpoint():
     params: list[Any] = []
     if query:
         like_term = f"%{query}%"
-        clauses.append("(title LIKE ? OR author LIKE ? OR COALESCE(isbn, '') LIKE ?)")
+        clauses.append("(b.title LIKE ? OR b.author LIKE ? OR b.isbn LIKE ?)")
         params.extend([like_term, like_term, like_term])
     if category:
-        clauses.append("LOWER(COALESCE(category, '')) = LOWER(?)")
+        clauses.append("LOWER(COALESCE(c.name, '')) = LOWER(?)")
         params.append(category)
     if available_only:
-        clauses.append("available_copies > 0")
+        clauses.append("b.available_copies > 0")
 
     where_sql = f" WHERE {' AND '.join(clauses)}" if clauses else ""
     conn = get_db()
-    total_row = conn.execute(f"SELECT COUNT(*) AS total FROM books{where_sql};", params).fetchone()
+    total_row = conn.execute(
+        f"SELECT COUNT(*) AS total FROM books b LEFT JOIN categories c ON c.id = b.category_id{where_sql};",
+        params,
+    ).fetchone()
     total = int(total_row["total"]) if total_row else 0
 
     offset = (page - 1) * per_page
     order_expr = _SORT_COLUMNS[sort_by]
     rows = conn.execute(
-        f"SELECT {_BOOK_COLUMNS} FROM books{where_sql} "
-        f"ORDER BY {order_expr} {sort_order.upper()}, id ASC LIMIT ? OFFSET ?;",
+        f"{_BOOK_SELECT}{where_sql} "
+        f"ORDER BY {order_expr} {sort_order.upper()}, b.id ASC LIMIT ? OFFSET ?;",
         [*params, per_page, offset],
     ).fetchall()
 
@@ -168,14 +208,9 @@ def list_categories_endpoint():
     """Return distinct book categories."""
     conn = get_db()
     rows = conn.execute(
-        """
-        SELECT DISTINCT category
-        FROM books
-        WHERE category IS NOT NULL AND TRIM(category) <> ''
-        ORDER BY LOWER(category) ASC;
-        """
+        "SELECT name FROM categories ORDER BY LOWER(name) ASC;"
     ).fetchall()
-    return jsonify({"categories": [row["category"] for row in rows]}), 200
+    return jsonify({"categories": [row["name"] for row in rows]}), 200
 
 
 @books_bp.get("/<int:book_id>")
@@ -183,7 +218,7 @@ def get_book_endpoint(book_id: int):
     """Return a single book by ID."""
     conn = get_db()
     row = conn.execute(
-        f"SELECT {_BOOK_COLUMNS} FROM books WHERE id = ?;",
+        f"{_BOOK_SELECT} WHERE b.id = ?;",
         (book_id,),
     ).fetchone()
     if row is None:
@@ -199,12 +234,15 @@ def create_book_endpoint():
     if not isinstance(payload, dict):
         return _json_error(400, "Bad Request", "Request body must be a JSON object.")
 
+    conn = get_db()
     try:
         title = _clean_required_str(payload.get("title"), "title")
         author = _clean_required_str(payload.get("author"), "author")
         isbn = _clean_isbn(payload.get("isbn"))
-        category = _clean_optional_str(payload.get("category"), "category")
-        published_year = _clean_year(payload.get("published_year"))
+        publisher = _clean_optional_str(payload.get("publisher"), "publisher")
+        description = _clean_optional_str(payload.get("description"), "description", max_len=2000)
+        raw_year = payload.get("publication_year", payload.get("published_year"))
+        publication_year = _clean_year(raw_year)
         total_copies = (
             1
             if payload.get("total_copies") is None
@@ -217,19 +255,31 @@ def create_book_endpoint():
         )
         if available_copies > total_copies:
             raise ValueError("available_copies cannot exceed total_copies.")
+        category_id = _resolve_category_id(conn, payload)
     except ValueError as exc:
+        conn.rollback()
         return _json_error(400, "Bad Request", str(exc))
 
-    conn = get_db()
     try:
         cursor = conn.execute(
             """
             INSERT INTO books (
-                isbn, title, author, category, published_year, total_copies, available_copies
+                isbn, title, author, publisher, publication_year, category_id,
+                total_copies, available_copies, description
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?);
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
             """,
-            (isbn, title, author, category, published_year, total_copies, available_copies),
+            (
+                isbn,
+                title,
+                author,
+                publisher,
+                publication_year,
+                category_id,
+                total_copies,
+                available_copies,
+                description,
+            ),
         )
         conn.commit()
     except sqlite3.IntegrityError as exc:
@@ -239,7 +289,7 @@ def create_book_endpoint():
         return _json_error(400, "Bad Request", "Invalid book data.")
 
     created = conn.execute(
-        f"SELECT {_BOOK_COLUMNS} FROM books WHERE id = ?;",
+        f"{_BOOK_SELECT} WHERE b.id = ?;",
         (cursor.lastrowid,),
     ).fetchone()
     return jsonify({"message": "Book created.", "book": dict(created)}), 201
@@ -255,7 +305,7 @@ def update_book_endpoint(book_id: int):
 
     conn = get_db()
     existing = conn.execute(
-        f"SELECT {_BOOK_COLUMNS} FROM books WHERE id = ?;",
+        f"{_BOOK_SELECT} WHERE b.id = ?;",
         (book_id,),
     ).fetchone()
     if existing is None:
@@ -273,12 +323,19 @@ def update_book_endpoint(book_id: int):
         if "isbn" in payload:
             assignments.append("isbn = ?")
             params.append(_clean_isbn(payload["isbn"]))
-        if "category" in payload:
-            assignments.append("category = ?")
-            params.append(_clean_optional_str(payload["category"], "category"))
-        if "published_year" in payload:
-            assignments.append("published_year = ?")
-            params.append(_clean_year(payload["published_year"]))
+        if "publisher" in payload:
+            assignments.append("publisher = ?")
+            params.append(_clean_optional_str(payload["publisher"], "publisher"))
+        if "description" in payload:
+            assignments.append("description = ?")
+            params.append(_clean_optional_str(payload["description"], "description", max_len=2000))
+        if "category_id" in payload or "category" in payload:
+            assignments.append("category_id = ?")
+            params.append(_resolve_category_id(conn, payload))
+        if "publication_year" in payload or "published_year" in payload:
+            raw_year = payload.get("publication_year", payload.get("published_year"))
+            assignments.append("publication_year = ?")
+            params.append(_clean_year(raw_year))
 
         new_total = (
             _clean_non_negative_int(payload["total_copies"], "total_copies")
@@ -303,6 +360,7 @@ def update_book_endpoint(book_id: int):
             assignments.append("available_copies = ?")
             params.append(new_available)
     except ValueError as exc:
+        conn.rollback()
         return _json_error(400, "Bad Request", str(exc))
 
     if not assignments:
@@ -319,7 +377,7 @@ def update_book_endpoint(book_id: int):
         return _json_error(400, "Bad Request", "Invalid book update.")
 
     updated = conn.execute(
-        f"SELECT {_BOOK_COLUMNS} FROM books WHERE id = ?;",
+        f"{_BOOK_SELECT} WHERE b.id = ?;",
         (book_id,),
     ).fetchone()
     return jsonify({"message": "Book updated.", "book": dict(updated)}), 200

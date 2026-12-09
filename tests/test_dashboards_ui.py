@@ -40,3 +40,22 @@ def test_librarian_and_member_dashboards_render(client):
     assert mem_page.status_code == 200
     assert b"Member Portal" in mem_page.data
     assert b"Browse Library Catalog" in mem_page.data
+
+
+def test_member_dashboard_has_unread_notification_filter(tmp_path):
+    db_file = tmp_path / "member_unread_filter.db"
+    app = create_app(
+        {
+            "TESTING": True,
+            "DATABASE_PATH": str(db_file),
+            "SQLALCHEMY_DATABASE_URI": f"sqlite:///{db_file.as_posix()}",
+            "SECRET_KEY": "test-secret-key",
+        }
+    )
+    with app.app_context():
+        create_user("Member", "member-filter@example.com", password="Password1", role="Member")
+    client = app.test_client()
+    _login(client, "member-filter@example.com")
+    page = client.get("/member")
+    assert page.status_code == 200
+    assert b"unread-notifications-only" in page.data

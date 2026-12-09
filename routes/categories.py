@@ -46,7 +46,8 @@ def list_categories_endpoint():
             c.description,
             c.created_at,
             c.updated_at,
-            COUNT(b.id) AS book_count
+            COUNT(b.id) AS book_count,
+            COALESCE(SUM(CASE WHEN b.available_copies > 0 THEN 1 ELSE 0 END), 0) AS available_book_count
         FROM categories c
         LEFT JOIN books b ON b.category_id = c.id
         GROUP BY c.id

@@ -43,10 +43,23 @@ def test_categories_crud_and_rbac(client):
     # Duplicate name returns 409
     assert client.post("/api/categories", json={"name": "Science"}).status_code == 409
 
-    # List includes book_count
+    # List reports total titles and titles with at least one available copy.
+    available_book = client.post("/api/books", json={
+        "title": "Available Science Book", "author": "Author",
+        "isbn": "9780000000888", "category_id": cat_id,
+        "total_copies": 2, "available_copies": 1,
+    })
+    unavailable_book = client.post("/api/books", json={
+        "title": "Checked Out Science Book", "author": "Author",
+        "isbn": "9780000000889", "category_id": cat_id,
+        "total_copies": 1, "available_copies": 0,
+    })
+    assert available_book.status_code == 201
+    assert unavailable_book.status_code == 201
     list_res = client.get("/api/categories")
     assert list_res.status_code == 200
-    assert list_res.get_json()["categories"][0]["book_count"] == 0
+    assert list_res.get_json()["categories"][0]["book_count"] == 2
+    assert list_res.get_json()["categories"][0]["available_book_count"] == 1
 
     # Update
     upd = client.put(f"/api/categories/{cat_id}", json={"name": "Natural Science"})

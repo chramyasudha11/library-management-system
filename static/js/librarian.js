@@ -110,7 +110,10 @@ document.addEventListener("DOMContentLoaded", () => {
         if (!resp.ok) return showAlert(data.message || "Failed to issue book.", "danger");
         e.target.reset();
         showAlert(`Issued "${data.record.book_title}" to ${data.record.user_name}.`);
-        document.getElementById("generate-reminders-btn").addEventListener("click", async (event) => {
+        Promise.all([loadBooks(), loadCirculation()]);
+    });
+
+    document.getElementById("generate-reminders-btn").addEventListener("click", async (event) => {
         const button = event.currentTarget;
         const summary = document.getElementById("reminder-run-summary");
         button.disabled = true;
@@ -130,9 +133,6 @@ document.addEventListener("DOMContentLoaded", () => {
         } finally {
             button.disabled = false;
         }
-    });
-
-    Promise.all([loadBooks(), loadCirculation()]);
     });
 
     circBody.addEventListener("click", async (e) => {

@@ -169,19 +169,33 @@ def category_circulation_analytics():
 
     rows = get_db().execute(
         """
+        WITH inventory AS (
+            SELECT category_id, COUNT(*) AS title_count,
+                   SUM(total_copies) AS total_copies,
+                   SUM(available_copies) AS available_copies
+            FROM books
+            GROUP BY category_id
+        ),
+        activity AS (
+            SELECT b.category_id, COUNT(br.id) AS borrow_count,
+                   SUM(CASE WHEN br.status IN ('borrowed', 'overdue') THEN 1 ELSE 0 END)
+                       AS active_loans,
+                   SUM(CASE WHEN br.status = 'returned' THEN 1 ELSE 0 END)
+                       AS returned_loans
+            FROM books b
+            LEFT JOIN borrow_records br ON br.book_id = b.id
+            GROUP BY b.category_id
+        )
         SELECT c.id AS category_id, COALESCE(c.name, 'Uncategorized') AS category,
-               COUNT(DISTINCT b.id) AS title_count,
-               COALESCE(SUM(b.total_copies), 0) AS total_copies,
-               COALESCE(SUM(b.available_copies), 0) AS available_copies,
-               COUNT(br.id) AS borrow_count,
-               SUM(CASE WHEN br.status IN ('borrowed', 'overdue') THEN 1 ELSE 0 END)
-                   AS active_loans,
-               SUM(CASE WHEN br.status = 'returned' THEN 1 ELSE 0 END)
-                   AS returned_loans
-        FROM books b
-        LEFT JOIN categories c ON c.id = b.category_id
-        LEFT JOIN borrow_records br ON br.book_id = b.id
-        GROUP BY c.id, c.name
+               COALESCE(i.title_count, 0) AS title_count,
+               COALESCE(i.total_copies, 0) AS total_copies,
+               COALESCE(i.available_copies, 0) AS available_copies,
+               COALESCE(a.borrow_count, 0) AS borrow_count,
+               COALESCE(a.active_loans, 0) AS active_loans,
+               COALESCE(a.returned_loans, 0) AS returned_loans
+        FROM inventory i
+        LEFT JOIN categories c ON c.id = i.category_id
+        LEFT JOIN activity a ON a.category_id IS i.category_id
         ORDER BY borrow_count DESC, LOWER(category) ASC
         LIMIT ?;
         """,

@@ -4,6 +4,14 @@ document.addEventListener("DOMContentLoaded", () => {
     const borrowsList = document.getElementById("member-borrows-list");
     const notifList = document.getElementById("member-notifications-list");
     const searchInput = document.getElementById("member-catalog-search");
+    const categoryFilter = document.getElementById("member-category-filter");
+    const sortFilter = document.getElementById("member-sort-filter");
+    const availableOnly = document.getElementById("member-available-only");
+    const catalogCount = document.getElementById("member-catalog-count");
+    const catalogPrev = document.getElementById("member-catalog-prev");
+    const catalogNext = document.getElementById("member-catalog-next");
+    let catalogPage = 1;
+    const catalogPageSize = 8;
 
     function showAlert(msg, type = "success") {
         alertBox.className = `alert alert-${type}`;
@@ -19,14 +27,32 @@ document.addEventListener("DOMContentLoaded", () => {
             .replace(/"/g, "&quot;");
     }
 
+    async function loadCategories() {
+        const resp = await fetch("/api/books/categories");
+        if (!resp.ok) return;
+        const { categories } = await resp.json();
+        categoryFilter.innerHTML = '<option value="">All categories</option>' +
+            categories.map((category) => `<option value="${esc(category)}">${esc(category)}</option>`).join("");
+    }
+
     async function loadCatalog() {
-        const q = searchInput.value.trim();
-        const resp = await fetch(q ? `/api/books?q=${encodeURIComponent(q)}` : "/api/books");
+        const params = new URLSearchParams({ page: String(catalogPage), per_page: String(catalogPageSize) });
+        if (searchInput.value.trim()) params.set("q", searchInput.value.trim());
+        if (categoryFilter.value) params.set("category", categoryFilter.value);
+        if (availableOnly.checked) params.set("available_only", "true");
+        const [sortBy, sortOrder] = sortFilter.value.split(":");
+        params.set("sort_by", sortBy);
+        params.set("sort_order", sortOrder);
+        const resp = await fetch(`/api/books?${params.toString()}`);
         if (!resp.ok) {
             booksBody.innerHTML = '<tr><td colspan="4" class="text-muted text-center">Catalog unavailable.</td></tr>';
             return;
         }
-        const { books } = await resp.json();
+        const data = await resp.json();
+        const { books } = data;
+        catalogCount.textContent = `Showing ${books.length ? ((data.page - 1) * data.per_page + 1) : 0}–${Math.min(data.page * data.per_page, data.total)} of ${data.total} books`;
+        catalogPrev.disabled = data.page <= 1;
+        catalogNext.disabled = data.page >= data.pages;
         if (!books.length) {
             booksBody.innerHTML = '<tr><td colspan="4" class="text-muted text-center">No books found.</td></tr>';
             return;
@@ -94,8 +120,13 @@ document.addEventListener("DOMContentLoaded", () => {
         loadNotifications();
     });
 
-    searchInput.addEventListener("input", loadCatalog);
+    searchInput.addEventListener("input", () => { catalogPage = 1; loadCatalog(); });
+    categoryFilter.addEventListener("change", () => { catalogPage = 1; loadCatalog(); });
+    sortFilter.addEventListener("change", () => { catalogPage = 1; loadCatalog(); });
+    availableOnly.addEventListener("change", () => { catalogPage = 1; loadCatalog(); });
+    catalogPrev.addEventListener("click", () => { if (catalogPage > 1) { catalogPage--; loadCatalog(); } });
+    catalogNext.addEventListener("click", () => { catalogPage++; loadCatalog(); });
     document.getElementById("member-refresh-btn").addEventListener("click", () => Promise.all([loadCatalog(), loadBorrows(), loadNotifications()]));
 
-    Promise.all([loadCatalog(), loadBorrows(), loadNotifications()]);
+    Promise.all([loadCategories(), loadCatalog(), loadBorrows(), loadNotifications()]);
 });

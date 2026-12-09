@@ -20,6 +20,7 @@ from routes.auth import (
     member_required,
     serialize_user,
 )
+from routes.reports import reports_bp
 from routes.librarian import librarian_bp
 from routes.member import member_bp
 
@@ -95,6 +96,7 @@ def create_app(
     app.register_blueprint(admin_bp)
     app.register_blueprint(librarian_bp)
     app.register_blueprint(member_bp)
+    app.register_blueprint(reports_bp)
 
     if not app.logger.handlers:
         logging.basicConfig(

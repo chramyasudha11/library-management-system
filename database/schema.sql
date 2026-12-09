@@ -287,3 +287,30 @@ CREATE TABLE IF NOT EXISTS book_shelf_assignments (
  FOREIGN KEY(assigned_by) REFERENCES users(id) ON DELETE SET NULL
 );
 CREATE INDEX IF NOT EXISTS idx_shelf_assignments_shelf ON book_shelf_assignments(shelf_id);
+
+
+CREATE TABLE IF NOT EXISTS support_tickets (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ user_id INTEGER NOT NULL,
+ subject TEXT NOT NULL,
+ category TEXT NOT NULL CHECK(category IN ('account','borrowing','reservation','fine','catalog','other')),
+ description TEXT NOT NULL,
+ priority TEXT NOT NULL DEFAULT 'normal' CHECK(priority IN ('low','normal','high')),
+ status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open','in_progress','waiting_member','resolved','closed')),
+ assigned_to INTEGER,
+ resolution TEXT,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE,
+ FOREIGN KEY(assigned_to) REFERENCES users(id) ON DELETE SET NULL
+);
+CREATE TABLE IF NOT EXISTS support_ticket_messages (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ ticket_id INTEGER NOT NULL,
+ sender_id INTEGER NOT NULL,
+ message TEXT NOT NULL,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ FOREIGN KEY(ticket_id) REFERENCES support_tickets(id) ON DELETE CASCADE,
+ FOREIGN KEY(sender_id) REFERENCES users(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_support_ticket_queue ON support_tickets(status,priority,updated_at);

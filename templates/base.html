@@ -19,6 +19,9 @@
                 {{ config.APP_TITLE }}
             </a>
             <div class="ms-auto d-flex align-items-center gap-2">
+                {% if authenticated_user %}
+                    <a class="btn btn-outline-light btn-sm" href="{{ url_for('account.account_settings_page') }}">Account Settings</a>
+                {% endif %}
                 <a class="btn btn-light btn-sm text-primary fw-semibold" href="{{ url_for('login_page') }}">
                     Sign In
                 </a>

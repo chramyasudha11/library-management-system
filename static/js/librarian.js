@@ -6,6 +6,8 @@ document.addEventListener("DOMContentLoaded", () => {
     const finesBody = document.getElementById("staff-fines-tbody");
     const fineFilter = document.getElementById("fine-status-filter");
     const fineSummary = document.getElementById("fine-summary");
+    const circulationSearch = document.getElementById("circulation-search");
+    const circulationStatus = document.getElementById("circulation-status-filter");
 
     function showAlert(msg, type = "success") {
         alertBox.className = `alert alert-${type}`;
@@ -78,13 +80,16 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     async function loadCirculation() {
-        const resp = await fetch("/api/circulation/records");
+        const params = new URLSearchParams();
+        if (circulationSearch.value.trim()) params.set("q", circulationSearch.value.trim());
+        if (circulationStatus.value) params.set("status", circulationStatus.value);
+        const resp = await fetch(`/api/circulation/records${params.size ? `?${params.toString()}` : ""}`);
         if (!resp.ok) {
             circBody.innerHTML = '<tr><td colspan="6" class="text-muted text-center">Circulation API unavailable.</td></tr>';
             return;
         }
         const { records } = await resp.json();
-        const active = records.filter((r) => r.status !== "returned");
+        const active = records;
         if (!active.length) {
             circBody.innerHTML = '<tr><td colspan="6" class="text-muted text-center">No active borrows.</td></tr>';
             return;
@@ -229,6 +234,8 @@ document.addEventListener("DOMContentLoaded", () => {
 
     fineFilter.addEventListener("change", loadFines);
     document.getElementById("fine-refresh-btn").addEventListener("click", loadFines);
+    circulationSearch.addEventListener("input", loadCirculation);
+    circulationStatus.addEventListener("change", loadCirculation);
     searchInput.addEventListener("input", loadBooks);
     document.getElementById("lib-refresh-btn").addEventListener("click", () => Promise.all([loadBooks(), loadCirculation(), loadFines()]));
 

@@ -138,30 +138,66 @@ def issue_book_endpoint():
 @circulation_bp.post("/return/<int:record_id>")
 @role_required("Admin", "Librarian")
 def return_book_endpoint(record_id: int):
-    """Return a borrowed book and restore its available copy count."""
+    """Return a book and record its physical condition and inventory disposition."""
+    payload = request.get_json(silent=True) or {}
+    if not isinstance(payload, dict):
+        return _json_error(400, "Bad Request", "Request body must be a JSON object.")
+    condition = payload.get("condition", "good")
+    notes = payload.get("notes")
+    if condition not in ("good", "damaged", "lost"):
+        return _json_error(400, "Bad Request", "condition must be good, damaged, or lost.")
+    if notes is not None and (not isinstance(notes, str) or len(notes.strip()) > 500):
+        return _json_error(400, "Bad Request", "notes must be a string of at most 500 characters.")
+    if condition in ("damaged", "lost") and (not isinstance(notes, str) or not notes.strip()):
+        return _json_error(400, "Bad Request", "A note is required for damaged or lost items.")
+
     conn = get_db()
-    record = conn.execute(
-        "SELECT id, book_id, status FROM borrow_records WHERE id = ?;",
+    try:
+        conn.execute("BEGIN IMMEDIATE;")
+        record = conn.execute(
+            "SELECT id, book_id, status FROM borrow_records WHERE id = ?;", (record_id,)
+        ).fetchone()
+        if record is None:
+            conn.rollback()
+            return _json_error(404, "Not Found", "Borrow record not found.")
+        if record["status"] == "returned":
+            conn.rollback()
+            return _json_error(409, "Conflict", "Book has already been returned.")
+        if condition == "good":
+            inventory_action = "restocked"
+            conn.execute(
+                "UPDATE books SET available_copies = MIN(total_copies, available_copies + 1) WHERE id = ?;",
+                (record["book_id"],),
+            )
+        elif condition == "damaged":
+            inventory_action = "held_for_repair"
+        else:
+            inventory_action = "written_off"
+            conn.execute(
+                "UPDATE books SET total_copies = MAX(0, total_copies - 1) WHERE id = ?;",
+                (record["book_id"],),
+            )
+        returned_at = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+        conn.execute(
+            "UPDATE borrow_records SET status = 'returned', returned_at = ? WHERE id = ?;",
+            (returned_at, record_id),
+        )
+        conn.execute(
+            """INSERT INTO borrow_return_assessments
+               (borrow_record_id, book_id, actor_user_id, condition, notes, inventory_action)
+               VALUES (?, ?, ?, ?, ?, ?);""",
+            (record_id, record["book_id"], g.current_user["id"], condition, (notes or "").strip() or None, inventory_action),
+        )
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    updated = conn.execute(f"{_RECORD_SELECT} WHERE br.id = ?;", (record_id,)).fetchone()
+    assessment = conn.execute(
+        "SELECT condition, notes, inventory_action FROM borrow_return_assessments WHERE borrow_record_id = ?;",
         (record_id,),
     ).fetchone()
-    if record is None:
-        return _json_error(404, "Not Found", "Borrow record not found.")
-    if record["status"] == "returned":
-        return _json_error(409, "Conflict", "Book has already been returned.")
-
-    returned_at = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
-    conn.execute(
-        "UPDATE borrow_records SET status = 'returned', returned_at = ? WHERE id = ?;",
-        (returned_at, record_id),
-    )
-    conn.execute(
-        "UPDATE books SET available_copies = MIN(total_copies, available_copies + 1) WHERE id = ?;",
-        (record["book_id"],),
-    )
-    conn.commit()
-
-    updated = conn.execute(f"{_RECORD_SELECT} WHERE br.id = ?;", (record_id,)).fetchone()
-    return jsonify({"message": "Book returned.", "record": dict(updated)}), 200
+    return jsonify({"message": "Book return recorded.", "record": dict(updated), "assessment": dict(assessment)}), 200
 
 
 @circulation_bp.get("/records")

@@ -46,8 +46,24 @@ CREATE TABLE IF NOT EXISTS borrow_records (
     FOREIGN KEY (book_id) REFERENCES books (id) ON DELETE RESTRICT ON UPDATE CASCADE
 );
 
+CREATE TABLE IF NOT EXISTS fines (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    borrow_record_id INTEGER NOT NULL UNIQUE,
+    user_id INTEGER NOT NULL,
+    days_overdue INTEGER NOT NULL DEFAULT 0 CHECK (days_overdue >= 0),
+    amount REAL NOT NULL DEFAULT 0.0 CHECK (amount >= 0),
+    status TEXT NOT NULL DEFAULT 'unpaid' CHECK (status IN ('unpaid', 'paid', 'waived')),
+    notes TEXT,
+    assessed_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP),
+    resolved_at TEXT,
+    FOREIGN KEY (borrow_record_id) REFERENCES borrow_records (id) ON DELETE CASCADE ON UPDATE CASCADE,
+    FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE ON UPDATE CASCADE
+);
+
 CREATE INDEX IF NOT EXISTS idx_books_title ON books (title);
 CREATE INDEX IF NOT EXISTS idx_books_author ON books (author);
 CREATE INDEX IF NOT EXISTS idx_borrow_records_user_id ON borrow_records (user_id);
 CREATE INDEX IF NOT EXISTS idx_borrow_records_book_id ON borrow_records (book_id);
 CREATE INDEX IF NOT EXISTS idx_borrow_records_status ON borrow_records (status);
+CREATE INDEX IF NOT EXISTS idx_fines_user_id ON fines (user_id);
+CREATE INDEX IF NOT EXISTS idx_fines_status ON fines (status);

@@ -217,3 +217,27 @@ def test_login_required_handles_database_error_gracefully(app_and_client, monkey
     resp = client.get("/api/protected-resource")
     assert resp.status_code == 500
     assert "database offline" not in resp.get_json()["message"]
+
+
+def test_session_is_cleared_when_authenticated_user_no_longer_exists(app_and_client, monkeypatch):
+    _, client = app_and_client
+
+    login_response = client.post(
+        "/api/auth/login",
+        json={"email": "session@library.local", "password": "ValidPassword123!"},
+    )
+    assert login_response.status_code == 200
+
+    def missing_user(_user_id: int):
+        return None
+
+    monkeypatch.setattr("routes.auth.get_user_by_id", missing_user)
+
+    response = client.get("/api/protected-resource")
+
+    assert response.status_code == 401
+    assert response.get_json()["error"] == "Unauthorized"
+    with client.session_transaction() as sess:
+        assert "user_id" not in sess
+        assert "user_email" not in sess
+        assert "user_role" not in sess

@@ -265,3 +265,25 @@ CREATE TABLE IF NOT EXISTS library_closures (
  FOREIGN KEY(created_by) REFERENCES users(id) ON DELETE SET NULL
 );
 CREATE INDEX IF NOT EXISTS idx_library_closures_date ON library_closures(closure_date);
+
+
+CREATE TABLE IF NOT EXISTS library_shelves (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ shelf_code TEXT NOT NULL UNIQUE,
+ room TEXT,
+ floor TEXT,
+ section TEXT,
+ capacity INTEGER NOT NULL DEFAULT 100 CHECK(capacity BETWEEN 1 AND 10000),
+ is_active INTEGER NOT NULL DEFAULT 1 CHECK(is_active IN (0,1)),
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS book_shelf_assignments (
+ book_id INTEGER PRIMARY KEY,
+ shelf_id INTEGER NOT NULL,
+ assigned_by INTEGER,
+ assigned_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ FOREIGN KEY(book_id) REFERENCES books(id) ON DELETE CASCADE,
+ FOREIGN KEY(shelf_id) REFERENCES library_shelves(id) ON DELETE RESTRICT,
+ FOREIGN KEY(assigned_by) REFERENCES users(id) ON DELETE SET NULL
+);
+CREATE INDEX IF NOT EXISTS idx_shelf_assignments_shelf ON book_shelf_assignments(shelf_id);

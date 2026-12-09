@@ -20,7 +20,7 @@ def test_member_fines_include_status_totals_and_counts(tmp_path):
             (member["id"], book_id, "2026-01-01"),
         ).lastrowid
         conn.execute(
-            "INSERT INTO fines (borrow_record_id,user_id,days_overdue,amount,status) VALUES (?,?,1,5,'unpaid')",
+            "INSERT INTO fines (borrow_record_id,user_id,days_overdue,amount,status) VALUES (?,?,2,5,'unpaid')",
             (borrow_id, member["id"]),
         )
         conn.commit()

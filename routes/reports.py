@@ -156,3 +156,58 @@ def overdue_report():
         )
 
     return jsonify({"overdue_records": records, "total": len(records)}), 200
+
+
+@reports_bp.get("/member-activity")
+@role_required("Admin", "Librarian")
+def member_activity_report():
+    """Return per-member borrowing and unpaid-fine activity as JSON or CSV."""
+    export_format = (request.args.get("format") or "json").strip().lower()
+    if export_format not in ("json", "csv"):
+        return _json_error(400, "Bad Request", "format must be 'json' or 'csv'.")
+
+    conn = get_db()
+    rows = conn.execute(
+        """
+        SELECT
+            u.id AS user_id,
+            u.full_name,
+            u.email,
+            COUNT(br.id) AS total_borrows,
+            COALESCE(SUM(CASE WHEN br.status = 'borrowed' THEN 1 ELSE 0 END), 0) AS active_borrows,
+            COALESCE(SUM(CASE WHEN br.status = 'overdue' THEN 1 ELSE 0 END), 0) AS overdue_borrows,
+            COALESCE(
+                (SELECT SUM(f.amount) FROM fines f WHERE f.user_id = u.id AND f.status = 'unpaid'),
+                0.0
+            ) AS unpaid_fines
+        FROM users u
+        LEFT JOIN borrow_records br ON br.user_id = u.id
+        WHERE u.role = 'Member'
+        GROUP BY u.id
+        ORDER BY total_borrows DESC, LOWER(u.full_name) ASC;
+        """
+    ).fetchall()
+    members = [dict(row) for row in rows]
+
+    if export_format == "csv":
+        output = io.StringIO()
+        fieldnames = [
+            "user_id",
+            "full_name",
+            "email",
+            "total_borrows",
+            "active_borrows",
+            "overdue_borrows",
+            "unpaid_fines",
+        ]
+        writer = csv.DictWriter(output, fieldnames=fieldnames)
+        writer.writeheader()
+        writer.writerows(members)
+        return Response(
+            output.getvalue(),
+            status=200,
+            mimetype="text/csv",
+            headers={"Content-Disposition": "attachment; filename=member_activity.csv"},
+        )
+
+    return jsonify({"members": members, "total": len(members)}), 200
